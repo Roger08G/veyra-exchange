@@ -24,6 +24,10 @@ Veyra es una plataforma financiera basada en contratos inteligentes EVM que inte
 - **Liquidaciones y pérdidas:** liquidación de posiciones que incumplan el umbral de garantía. La deuda incobrable reducirá el patrimonio del fondo y el valor de sus participaciones.
 - **Ingresos del protocolo:** contabilización y retirada de comisiones y cuotas ya cobradas, separadas de los saldos de las cuentas y del patrimonio del fondo.
 
+## Instancia privada de simulación
+
+Sobre el MVP, el mercado persistente de Anvil admite hasta 100 préstamos activos. El oráculo publica el precio, el guardián o el administrador pueden detener nuevas aperturas y la tesorería retira sus ingresos. El monitor compara reservas, deudas y garantías en el mismo bloque. El ensayo operativo restaura una copia con una posición abierta y comprueba que puede saldarse.
+
 ## Economía
 
 La aceptación local recorre un pago, una suscripción, dos aportaciones, un préstamo devuelto, otro liquidado con pérdida y los reembolsos y retiradas hasta vaciar la custodia. Una segunda instancia comprueba la devolución del sobrante de garantía al prestatario.
@@ -36,20 +40,35 @@ La [arquitectura de integración del MVP](./docs/arquitectura.md) define la cust
 
 ## Despliegue
 
-Con Foundry 1.8.3, Python 3.10 o superior y `lib/forge-std` inicializado, ejecuta desde la raíz:
+Necesitas Forge, Cast y Anvil 1.8.3 en el PATH y Python 3.10 o superior. Descarga `veyra-v0.1.0.zip` de la release. Incluye `lib/forge-std` en la revisión que fija el proyecto. También puedes obtener la misma revisión con Git. [Release v0.1.0](https://github.com/Roger08G/veyra-exchange/releases/tag/v0.1.0)
 
 ```sh
-forge test -vvv
+git clone https://github.com/Roger08G/veyra-exchange.git veyra
+cd veyra
+git switch --detach refs/tags/v0.1.0
+git submodule update --init --recursive
+```
+
+Desde la raíz de Veyra, ejecuta la aceptación para probar el mercado completo:
+
+```sh
 python script/verify/acceptance.py
 ```
 
-El segundo comando despliega el mercado y los dos tokens en cuatro instancias efímeras de Anvil. Guarda las direcciones, recibos y conciliaciones en `cache/acceptance/`. Para dejar una instancia en marcha y operar con ella, sigue el procedimiento de despliegue local.
+La aceptación despliega el mercado y los dos tokens en cuatro instancias efímeras y guarda los informes en `cache/acceptance/`. Para operar en una instancia persistente, crea un directorio de datos nuevo y arranca el supervisor:
 
-> [Despliegue local en Anvil](./docs/deploy.md)
+```sh
+python script/ops/instance.py init --home ../veyra-local
+python script/ops/instance.py start --home ../veyra-local --port 8545
+```
+
+El RPC escucha en `127.0.0.1`. Desde otra terminal, consulta el estado con `python script/ops/monitor.py --home ../veyra-local`. El manifiesto `instance.json` registra las direcciones y cuentas de prueba.
+
+> [Despliegue y aceptación](./docs/deploy.md) · [Instancia persistente y recuperación](./docs/operacion.md) · [Monitor e incidentes](./docs/incidentes.md)
 
 ## Tests y Validación
 
-> [Plan de pruebas y escenario de aceptación](./docs/tests.md)
+> [Plan de pruebas y escenario de aceptación](./docs/tests.md) · [Trazabilidad de cuentas, pagos, planes e ingresos](./docs/validacion/cuentas.md) · [Trazabilidad de fondo, crédito y liquidación](./docs/validacion/credito.md)
 
 ## Seguridad
 

@@ -21,7 +21,7 @@ En esta cadena intervienen los siguientes actores:
 - La cadena de **préstamos y garantías `EC-05`** mantiene las condiciones de apertura y la información de la garantía asociada al préstamo.
 - **EC-06** determina principal e interés exigible al tiempo del bloque, con la tasa fijada al abrir.
 - **EC-08** queda fuera de la distribución. La liquidación carece de comisión de tesorería.
-- El **administrador** configura los parámetros autorizados del mercado y los precios simulados del entorno local. Esta función no le concede permiso para apropiarse arbitrariamente de fondos o garantías ni para declarar pérdidas fuera de las reglas del protocolo.
+- El **administrador** gestiona la habilitación de activos y puede pausar o reanudar aperturas. El oráculo publica los precios simulados. El guardián puede pausar aperturas. Esta función no le concede permiso para apropiarse arbitrariamente de fondos o garantías ni para declarar pérdidas fuera de las reglas del protocolo.
 
 ## Variables y Estado Contable
 

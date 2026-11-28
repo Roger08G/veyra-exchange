@@ -3,7 +3,7 @@
 
 La v0.1.0 se ejecutará en Anvil con ocho cadenas económicas, una custodia común y un mercado MockUSD/MockETH. La misma dirección de custodia recibe las autorizaciones ERC-20, mantiene las reservas y ejecuta las salidas. Las fichas asignan responsabilidades funcionales. Una operación que afecta a varias cadenas actualiza todas sus partidas en una transacción.
 
-**Configuración de referencia en Anvil.** Las tarifas y los límites siguientes son elecciones de simulación. Se fijan al desplegar cada instancia. El administrador puede actualizar el precio simulado durante la ejecución. Un punto básico (pb) equivale a 1/10 000.
+**Configuración de referencia en Anvil.** Las tarifas y los límites siguientes son elecciones de simulación. Se fijan al desplegar cada instancia. El oráculo publica el precio simulado. La instancia privada admite un préstamo activo por cuenta y hasta 100 entre todas las cuentas. El guardián o el administrador pueden pausar aperturas. Solo el administrador las reanuda. Un punto básico (pb) equivale a 1/10 000.
 
 | Parámetro | Básico | De pago |
 | --- | ---: | ---: |

@@ -304,7 +304,7 @@ Para cada retirada completada, el actor y el destino cumplen la autorización vi
 - $\operatorname{autorizado}$: el solicitante coincide con la tesorería fija.
 - $\operatorname{destinoPermitido}$: el destino coincide con esa misma dirección.
 
-La dirección de tesorería se fija al desplegar. El administrador del precio carece de este permiso por el hecho de administrar el mercado.
+La dirección de tesorería se fija al desplegar. Solo la tesorería puede retirar ingresos. La publicación del precio corresponde al oráculo.
 
 ### Invariante `INV-10` - Atomicidad de Operaciones
 

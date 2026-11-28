@@ -24,7 +24,7 @@ En esta cadena intervienen los siguientes actores:
 - La cadena de **intereses y devolución `EC-06`** gestiona la evolución de la deuda y su devolución, incluida la liberación de la garantía restante al saldarla.
 - La cadena de **liquidaciones y pérdidas `EC-07`** gestiona las posiciones que incumplen el umbral de garantía y las pérdidas que correspondan.
 - **EC-08** registra la comisión retenida al desembolsar.
-- El **administrador** configura los parámetros autorizados del mercado y los precios simulados del entorno local. Esta función no le permite apropiarse de los fondos o garantías de los usuarios ni alterar arbitrariamente sus deudas.
+- El **administrador** gestiona la habilitación de activos y puede pausar o reanudar aperturas. El oráculo publica los precios simulados. El guardián puede pausar aperturas. Esta función no le permite apropiarse de los fondos o garantías de los usuarios ni alterar arbitrariamente sus deudas.
 
 ## Variables y Estado Contable
 
@@ -36,7 +36,9 @@ La garantía bloqueada para un préstamo debe distinguirse del saldo disponible 
 
 El fondo mantiene separadas su liquidez disponible y las cantidades comprometidas en préstamos, conforme a `EC-04`. El desembolso y el reconocimiento del crédito deben contabilizarse sin atribuir al fondo fondos ajenos ni confundir la salida de liquidez con una pérdida.
 
-El administrador publica un precio positivo p en unidades mínimas de MockUSD por MockETH entero, estampado con el tiempo del bloque. La ejecución requiere `0 ≤ ahora − publicación ≤ 3 600` segundos. Una nueva publicación válida sustituye a la anterior incluso dentro del mismo bloque. Una publicación de cero revierte y conserva el último precio y su fecha. Antes de la primera publicación, y desde el segundo 3 601 sin actualizar, se rechazan aperturas y liquidaciones.
+En la instancia privada, cada cuenta admite una posición activa y el mercado admite hasta 100 simultáneas. Al alcanzar el límite o pausar aperturas, el contrato conserva las vías de devolución y liquidación. Cada cierre libera una plaza.
+
+El oráculo publica un precio positivo p en unidades mínimas de MockUSD por MockETH entero, estampado con el tiempo del bloque. La ejecución requiere `0 ≤ ahora − publicación ≤ 3 600` segundos. Una nueva publicación válida sustituye a la anterior incluso dentro del mismo bloque. Una publicación de cero revierte y conserva el último precio y su fecha. Antes de la primera publicación, y desde el segundo 3 601 sin actualizar, se rechazan aperturas y liquidaciones.
 
 ## Flujo Económico
 

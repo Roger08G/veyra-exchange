@@ -42,11 +42,24 @@ Los casos de fronteras aritméticas con tarifas fuera del perfil, estados prepar
 | `test/regression/` | Una secuencia fija conserva un resultado conocido. Cada defecto corregido incorpora la entrada mínima, el resultado esperado y su referencia económica. | Fijar como caso inicial dos préstamos pequeños cuyos intereses fraccionarios no se pueden sumar para aumentar el patrimonio. |
 | `test/security/` | Cada permiso admite al actor correcto y rechaza al incorrecto. La custodia conserva su respaldo ante fallos de interacción. | Probar una retirada de ingresos como administrador (EC-08 / INV-09 / CL-37) y la reversión completa de una salida ERC-20 fallida. |
 | `test/invariant/` | Tras secuencias de varios actores, las partidas concilian por token, el suministro coincide con las participaciones y el patrimonio cuadra al tiempo observado. | Alternar préstamos, pagos, devoluciones y liquidaciones. El modelo de referencia lleva los excedentes directos y las deudas por separado. |
+| `test/validation/` | Casos dirigidos de las ocho fichas y fallos de actualización inducidos en estados sintéticos. | [Cuentas, pagos, planes e ingresos](./validacion/cuentas.md) y [fondo, crédito y liquidaciones](./validacion/credito.md). |
 | `test/performance/` | Medir gas por operación, tamaño desplegado y coste de la valoración al crecer el mercado. | Comparar el gas de aportar y reembolsar con distinto número de préstamos activos y con historiales cerrados de diferente longitud. |
 
 Las suites comparten en `test/support/` las cuentas, el despliegue, los importes de referencia y las rutinas de conciliación. El modelo esperado parte de las fichas y usa aritmética independiente del contrato. Los dobles de tokens se reservan a las pruebas que comprueban transferencias fallidas o inexactas. La integración ordinaria utiliza los dos mocks del despliegue.
 
 Registrar para cada caso la referencia `EC / INV / CL`, el nombre de la prueba y la aserción observable. Una prueba de autorización debe distinguir el rechazo por identidad del rechazo por saldo, precio o estado: preparar primero una operación válida y variar solo el actor. Guardar la semilla o secuencia que produjo un fallo aleatorio para incorporarlo a regresión.
+
+## Verificar la trazabilidad y la cobertura
+
+Las dos matrices conservan los 80 identificadores de invariantes y los 442 de casos límite de las ocho fichas. Para verificar que cada ID aparece una sola vez y que las pruebas citadas existen, ejecuta `python script/verify/traceability.py`. Las filas especifican qué se ejercitó por la interfaz, qué requirió un preestado preparado y qué capacidad excluye el mercado. [Verificador de referencias](../script/verify/traceability.py)
+
+Para medir cobertura sin mezclar la instrumentación con los presupuestos de gas, ejecuta:
+
+```sh
+forge coverage --exclude-tests --no-match-path "test/performance/*" --no-match-coverage "^(script|test)/" --fuzz-seed 0x7665797261
+```
+
+Con este perfil se ejercitaron 441 de 444 líneas y 65 de 74 ramas en `src/`. El módulo de fondo alcanzó las ocho ramas instrumentadas. Los presupuestos de gas se verifican en la compilación optimizada ordinaria.
 
 ## Presupuestos de rendimiento
 
@@ -54,22 +67,24 @@ La [suite de rendimiento](../test/performance/MarketGas.t.sol) mide el gas de un
 
 | Préstamos activos | Préstamos cerrados | Consultar patrimonio | Aportar | Reembolsar |
 | ---: | ---: | ---: | ---: | ---: |
-| 0 | 0 | 4.650 | 59.908 | 59.822 |
-| 1 | 0 | 19.207 | 74.465 | 74.379 |
-| 10 | 0 | 150.220 | 205.478 | 205.392 |
-| 10 | 100 | 150.220 | 205.478 | 205.392 |
-| 100 | 0 | 1.460.350 | 1.515.608 | 1.515.522 |
+| 0 | 0 | 4.694 | 59.952 | 59.844 |
+| 1 | 0 | 19.251 | 74.509 | 74.401 |
+| 10 | 0 | 150.264 | 205.522 | 205.414 |
+| 10 | 100 | 150.264 | 205.522 | 205.414 |
+| 100 | 0 | 1.460.394 | 1.515.652 | 1.515.544 |
 
 Con N préstamos activos, el presupuesto comprobado es 6.000 + 17.000 × N para consultar el patrimonio y 72.000 + 17.000 × N para aportar o reembolsar. Se exige además que el runtime de Veyra quepa en 24.576 bytes. CI hace fallar la prueba al superar el presupuesto.
 
 | Operación | Gas medido | Presupuesto |
 | --- | ---: | ---: |
-| Depósito | 67.409 | 80.000 |
-| Retirada | 73.962 | 90.000 |
-| Pago | 74.431 | 90.000 |
-| Apertura | 329.404 | 390.000 |
-| Devolución parcial | 70.768 | 85.000 |
-| Devolución total | 129.242 | 155.000 |
-| Liquidación | 138.826 | 170.000 |
+| Depósito | 67.475 | 80.000 |
+| Retirada | 73.984 | 90.000 |
+| Pago | 74.453 | 90.000 |
+| Apertura | 331.725 | 390.000 |
+| Devolución parcial | 70.701 | 85.000 |
+| Devolución total | 129.286 | 155.000 |
+| Liquidación | 138.870 | 170.000 |
 
-El volumen comprobado llega a 100 posiciones activas. Valorar el patrimonio recorre esas posiciones para redondear el interés de cada préstamo antes de sumarlo. Los cierres retiran su ID del índice de activos. El mercado carece de un máximo global de préstamos, por lo que con suficiente volumen el coste de una aportación o reembolso puede superar el gas del bloque. [Regla de valoración](./chains/ec-04-aportacion-y-retirada.md)
+El contrato impone un máximo de 100 posiciones activas. Valorar el patrimonio recorre esas posiciones para redondear cada interés antes de sumarlo. Los cierres retiran su ID del índice de activos. En el máximo admitido, el presupuesto por llamada de aportación o reembolso es de 1.772.000 gas frente a los 30.000.000 de gas por bloque del escenario local. El rechazo de la apertura 101 y la recuperación de capacidad tras un cierre se verifican por separado. [Capacidad y cierre](../test/regression/MarketCapacity.t.sol) · [Regla de valoración](./chains/ec-04-aportacion-y-retirada.md)
+
+Para comprobar el límite con transacciones firmadas, ejecutar `python script/verify/capacity.py`. El escenario crea una instancia de Anvil, abre 100 préstamos con titulares distintos, presenta la solicitud 101 y verifica su reversión. Después de un año simulado, los recibos registran 1.508.052 gas al aportar y 1.529.844 al reembolsar. Durante la pausa una devolución completa libera una plaza, que vuelve a ocuparse con el ID 101 al reanudar. La configuración, los recibos y las comprobaciones quedan en `cache/capacity/report.json`. [Escenario reproducible de capacidad](../script/verify/capacity.py)

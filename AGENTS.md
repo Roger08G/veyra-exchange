@@ -16,6 +16,8 @@ Estas instrucciones se aplican a todo el repositorio. Trabaja en español, de fo
 3. Comprueba el estado antes y después por token. La custodia debe conciliar los disponibles, la garantía bloqueada, la caja del fondo, los ingresos retenidos y los excedentes directos. Cuando intervengan varias cadenas, sus cambios y eventos deben confirmarse o revertirse juntos.
 4. Conserva la estructura de las fichas y los identificadores existentes. Cita la cadena junto a cada invariante o caso, por ejemplo `EC-01 / INV-03 / CL-04`, porque la numeración se repite entre cadenas. Si dos reglas dan resultados distintos para el mismo estado, señala ambas y el efecto concreto. Un cambio de comportamiento económico debe quedar explícito en la ficha y en sus pruebas.
 
+Para trabajar sobre la instancia persistente, consulta la [guía de operación](./docs/operacion.md) y los [procedimientos ante incidentes](./docs/incidentes.md). Ejecuta ensayos de capacidad y recuperación sobre instancias aisladas. El manifiesto de cada despliegue identifica sus contratos y roles.
+
 ## Cómo verificar y entregar
 
 Para cambios de Solidity, ejecuta las siguientes comprobaciones desde la raíz. [Configuración de CI](./.github/workflows/test.yml)

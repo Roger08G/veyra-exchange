@@ -1,0 +1,30 @@
+# Monitor e incidentes de la instancia privada
+
+Con la instancia en marcha y los artefactos de Forge de este despliegue, ejecuta desde la raíz:
+
+```powershell
+python script/ops/monitor.py --home "$env:LOCALAPPDATA/Veyra/simulacion" --port 8545
+```
+
+Una lectura imprime JSON. El código de salida es 0 para estado normal, 1 para aviso y 2 para un fallo crítico, incluido un RPC inaccesible. Para seguimiento continuo, añade `--watch 15`. El monitor vuelve a intentar la lectura en cada intervalo. La salida estándar puede redirigirse a un registro local. [Monitor](../script/ops/monitor.py)
+
+El monitor identifica la cadena por el bloque de despliegue, las cuentas, los recibos y las huellas del bytecode. Usa el mismo bloque para leer todas las partidas y verifica su hash al final. Por cada posición activa contrasta deuda, principal, interés y garantía. Con precio válido muestra las posiciones que superan estrictamente el umbral de liquidación. Con precio caducado o ausente devuelve `liquidatableIds: null`. Los importes del informe están en unidades mínimas.
+
+| Señal | Actuación |
+| --- | --- |
+| RPC inaccesible o identidad inesperada | Comprueba el puerto, el proceso y el manifiesto de esa instancia antes de firmar. Compara la huella del bloque de creación, especialmente si hay dos copias restauradas. |
+| Déficit de custodia o discrepancia de posiciones | Pausa nuevas aperturas. Guarda bloque, JSON y recibos y toma una copia. Cuadra MockUSD contra disponibles, caja e ingresos retenidos, y MockETH contra disponibles, garantía e ingresos retenidos. Compara el patrimonio con caja más deudas enteras por préstamo. Reproduce el incidente en una restauración aislada. |
+| Excedente sin atribuir | Identifica la transferencia externa mediante recibos. El exceso permanece separado. Distribuirlo como ingreso o como rendimiento alteraría las obligaciones reconocidas. |
+| Precio próximo a caducar, ausente o caducado | El oráculo comprueba unidades y publica el precio de la simulación. Se avisa a partir de 3 240 segundos de edad. A los 3 600 aún es válido. Con más de 3 600 segundos fallan aperturas y liquidaciones. Los tiempos corresponden al bloque observado. Si la cadena está inactiva y el precio caducaría al minar, el monitor avisa por separado a partir del timestamp del bloque pendiente. La elegibilidad de las posiciones se calcula en el último bloque confirmado. |
+| Posición liquidable | Confirma precio y deuda del bloque, saldo MockUSD del liquidador y diferencia con el umbral. La transacción vuelve a calcular los tres importes al ejecutarse. Comprueba en el recibo el repago, la baja y la garantía adjudicada o devuelta. La alerta no envía transacciones. |
+| Caja agotada, capacidad o pausa | Coteja caja, patrimonio y pasivos. A partir de 90 préstamos se avisa. Al llegar a 100 solo un cierre libera una plaza. La falta de caja puede impedir un reembolso aunque el patrimonio sea positivo. |
+
+## Pausar y reanudar
+
+El guardián o el administrador llama a `pauseOpenings()` en Veyra. Conserva el hash de transacción y confirma `openingsPaused()` en el bloque del recibo. Se mantienen los pagos, las retiradas cubiertas, las devoluciones y las liquidaciones con precio vigente. El modo de emergencia limita el crecimiento del crédito. La deshabilitación de activos exige ausencia de obligaciones y no sirve para pausar el mercado con deuda viva.
+
+Tras resolver el incidente, verifica identidad, precio y conciliación en origen y en la copia de ensayo. Reanuda con `resumeOpenings()` desde la cuenta administradora y comprueba el recibo. Las cuentas de Anvil están desbloqueadas. Cualquier proceso con acceso al RPC local puede utilizarlas. La separación de roles sirve para ensayar permisos en este entorno de confianza.
+
+## Recuperar el servicio
+
+Sigue el procedimiento de copia y restauración en un directorio nuevo. Registra el hash independiente de la copia, bloque, tiempo y última transacción confirmada. Compara estos datos con los del operador antes de aceptar nuevas escrituras para evitar que dos copias del mismo mercado diverjan. Tras un cierre inesperado, las operaciones posteriores al último checkpoint íntegro pueden requerir conciliación. Mantén la copia original hasta verificar el ensayo con deuda viva. [Operación y ensayo de recuperación](./operacion.md)
