@@ -1,4 +1,4 @@
-name: Veyra MVP
+name: Veyra
 
 permissions: {}
 
@@ -28,17 +28,21 @@ jobs:
           version: v1.8.3
           cache: false
       - run: forge --version && forge fmt --check && forge build --sizes
-      - name: Comprobar descubrimiento de las siete suites
+      - name: Comprobar descubrimiento de las suites
         run: |
           forge test --list --json > cache/suites.json
-          for suite in unit sanity integration regression security invariant performance; do
+          for suite in unit sanity integration regression security invariant performance validation; do
             jq -e --arg prefix "test/$suite/" 'any(to_entries[]; (.key | startswith($prefix)) and any(.value[]; length > 0))' cache/suites.json
           done
+      - name: Comprobar la ABI y la trazabilidad económica
+        run: |
+          python3 script/verify/market_abi.py
+          python3 script/verify/traceability.py
       - run: forge test -vvv --fuzz-seed "$FOUNDRY_FUZZ_SEED"
       - name: Guardar mediciones de gas
         run: forge test --match-path 'test/performance/*.t.sol' --gas-report --fuzz-seed "$FOUNDRY_FUZZ_SEED" | tee cache/gas.txt
         shell: bash
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: forge-${{ github.sha }}
           path: |
@@ -47,7 +51,7 @@ jobs:
           if-no-files-found: error
 
   acceptance:
-    name: Aceptación en Anvil
+    name: Aceptación y operación en Anvil
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-24.04
@@ -64,9 +68,14 @@ jobs:
           version: v1.8.3
           cache: false
       - run: python3 script/verify/acceptance.py
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - run: python3 script/verify/capacity.py
+      - run: python3 script/ops/recovery_drill.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: anvil-${{ github.sha }}
-          path: cache/acceptance/*.json
+          path: |
+            cache/acceptance/*.json
+            cache/capacity/report.json
+            cache/operations/recovery-drill.json
           if-no-files-found: warn
