@@ -20,7 +20,10 @@ contract Veyra is IVeyra, ReentrancyGuard {
     address public immutable usd;
     address public immutable eth;
     address public immutable admin;
+    address public immutable oracle;
+    address public immutable guardian;
     address public immutable treasury;
+    bool public openingsPaused;
     mapping(address token => bool) public enabled;
 
     Accounts.State private ledger;
@@ -28,16 +31,24 @@ contract Veyra is IVeyra, ReentrancyGuard {
     Pool.State private pool;
     MarketPrice.Quote private quote;
 
-    constructor(address usd_, address eth_, address admin_, address treasury_) {
-        if (
-            admin_ == address(0) || treasury_ == address(0) || admin_ == treasury_ || admin_ == address(this)
-                || treasury_ == address(this)
-        ) revert InvalidConfiguration();
+    constructor(address usd_, address eth_, address admin_, address oracle_, address guardian_, address treasury_) {
         if (usd_ == eth_ || usd_.code.length == 0 || eth_.code.length == 0) revert InvalidConfiguration();
         if (IERC20(usd_).decimals() != 6 || IERC20(eth_).decimals() != 18) revert InvalidConfiguration();
+        address[4] memory roles = [admin_, oracle_, guardian_, treasury_];
+        for (uint256 i; i < roles.length; ++i) {
+            address role = roles[i];
+            if (role == address(0) || role == address(this) || role == usd_ || role == eth_) {
+                revert InvalidConfiguration();
+            }
+            for (uint256 j; j < i; ++j) {
+                if (role == roles[j]) revert InvalidConfiguration();
+            }
+        }
         usd = usd_;
         eth = eth_;
         admin = admin_;
+        oracle = oracle_;
+        guardian = guardian_;
         treasury = treasury_;
         enabled[usd_] = true;
         enabled[eth_] = true;
@@ -58,9 +69,29 @@ contract Veyra is IVeyra, ReentrancyGuard {
     }
 
     function publishPrice(uint256 value) external nonReentrant {
-        Access.requireCaller(admin);
+        Access.requireCaller(oracle);
         quote.publish(value);
         emit PricePublished(value, block.timestamp);
+    }
+
+    function maxActiveLoans() external pure returns (uint256) {
+        return Loans.MAX_ACTIVE_LOANS;
+    }
+
+    function pauseOpenings() external nonReentrant {
+        if (msg.sender != guardian) Access.requireCaller(admin);
+        if (!openingsPaused) {
+            openingsPaused = true;
+            emit OpeningsPauseChanged(msg.sender, true);
+        }
+    }
+
+    function resumeOpenings() external nonReentrant {
+        Access.requireCaller(admin);
+        if (openingsPaused) {
+            openingsPaused = false;
+            emit OpeningsPauseChanged(msg.sender, false);
+        }
     }
 
     function price() external view returns (uint256) {
@@ -190,6 +221,7 @@ contract Veyra is IVeyra, ReentrancyGuard {
     }
 
     function openLoan(uint256 principal, uint256 collateral) external nonReentrant returns (uint256 id) {
+        if (openingsPaused) revert OpeningsArePaused();
         _requireMarket();
         (,, uint256 openingBps, uint256 annualBps) = Accounts.terms(ledger.isPaid(msg.sender));
         id = loans.open(msg.sender, principal, collateral, quote.current(), annualBps, openingBps);
@@ -248,6 +280,10 @@ contract Veyra is IVeyra, ReentrancyGuard {
 
     function activeLoanCount() external view returns (uint256) {
         return loans.activeIds.length;
+    }
+
+    function activeLoanIdAt(uint256 index) external view returns (uint256) {
+        return loans.activeIds[index];
     }
 
     function loanOpenedAt(uint256 id) external view returns (uint256) {

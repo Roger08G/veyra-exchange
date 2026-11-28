@@ -5,6 +5,7 @@ import {FullMath} from "../libraries/FullMath.sol";
 
 /// @dev EC-05 through EC-07. All amounts use the native units of their respective tokens.
 library Loans {
+    uint256 internal constant MAX_ACTIVE_LOANS = 100;
     uint256 internal constant MAX_LTV_BPS = 6_000;
     uint256 internal constant LIQUIDATION_LTV_BPS = 7_500;
     uint256 internal constant BONUS_BPS = 500;
@@ -15,6 +16,7 @@ library Loans {
 
     error InvalidLoanTerms();
     error ActiveLoanExists();
+    error ActiveLoanLimitReached();
     error InactiveLoan();
     error NotBorrower();
     error SelfLiquidation();
@@ -75,6 +77,7 @@ library Loans {
             revert InvalidLoanTerms();
         }
         if (self.activeId[borrower] != 0) revert ActiveLoanExists();
+        if (self.activeIds.length >= MAX_ACTIVE_LOANS) revert ActiveLoanLimitReached();
         if (FullMath.scaledProductLessThan(collateral, price, MAX_LTV_BPS, principal, LTV_SCALE)) {
             revert OpeningLtvExceeded();
         }

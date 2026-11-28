@@ -10,7 +10,7 @@ contract AccountingInvariantTest is VeyraFixture {
     function setUp() public override {
         super.setUp();
         address[5] memory actors = [lp, makeAddr("secondLP"), borrower, makeAddr("secondBorrower"), liquidator];
-        handler = new EconomicHandler(v, usd, eth, admin, treasury, actors);
+        handler = new EconomicHandler(v, usd, eth, oracle, treasury, actors);
         for (uint256 i; i < actors.length; ++i) {
             usd.mint(actors[i], handler.INITIAL_USD());
             eth.mint(actors[i], handler.INITIAL_ETH());

@@ -35,7 +35,7 @@ contract EconomicHandler is Test {
 
     IVeyra private immutable market;
     IERC20[2] private token;
-    address private immutable admin;
+    address private immutable oracle;
     address private immutable treasury;
     address[5] private actors;
     ModelAccount[5] private accounts;
@@ -48,10 +48,10 @@ contract EconomicHandler is Test {
     uint256 private lastPrice;
     uint256 private publishedAt;
 
-    constructor(IVeyra market_, IERC20 usd, IERC20 eth, address admin_, address treasury_, address[5] memory actors_) {
+    constructor(IVeyra market_, IERC20 usd, IERC20 eth, address oracle_, address treasury_, address[5] memory actors_) {
         market = market_;
         token = [usd, eth];
-        admin = admin_;
+        oracle = oracle_;
         treasury = treasury_;
         actors = actors_;
         for (uint256 i; i < ACTORS; ++i) {
@@ -323,7 +323,7 @@ contract EconomicHandler is Test {
     }
 
     function publish(uint256 price) private {
-        vm.prank(admin);
+        vm.prank(oracle);
         market.publishPrice(price);
         lastPrice = price;
         publishedAt = block.timestamp;

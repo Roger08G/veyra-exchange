@@ -13,9 +13,15 @@ contract SharedGuardTest is VeyraFixture {
         assertEq(vm.load(address(v), lockSlot), bytes32(uint256(1)));
         vm.store(address(v), lockSlot, bytes32(uint256(2)));
 
-        vm.startPrank(admin);
+        vm.prank(oracle);
         vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
         v.publishPrice(2000e6);
+        vm.prank(guardian);
+        vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
+        v.pauseOpenings();
+        vm.startPrank(admin);
+        vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
+        v.resumeOpenings();
         vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
         v.setEnabled(address(usd), false);
         vm.stopPrank();

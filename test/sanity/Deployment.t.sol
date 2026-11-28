@@ -8,20 +8,26 @@ import {IMarketConfig} from "../../src/interface/IMarketConfig.sol";
 contract DeploymentTest is VeyraFixture {
     function test_RejectsAmbiguousRolesAndIncorrectAssets() public {
         vm.expectRevert(IMarketConfig.InvalidConfiguration.selector);
-        new Veyra(address(usd), address(eth), admin, admin);
+        new Veyra(address(usd), address(eth), admin, oracle, guardian, admin);
         vm.expectRevert(IMarketConfig.InvalidConfiguration.selector);
-        new Veyra(address(usd), address(eth), address(0), treasury);
+        new Veyra(address(usd), address(eth), address(0), oracle, guardian, treasury);
         vm.expectRevert(IMarketConfig.InvalidConfiguration.selector);
-        new Veyra(address(eth), address(usd), admin, treasury);
+        new Veyra(address(eth), address(usd), admin, oracle, guardian, treasury);
         vm.expectRevert(IMarketConfig.InvalidConfiguration.selector);
-        new Veyra(address(usd), address(usd), admin, treasury);
+        new Veyra(address(usd), address(usd), admin, oracle, guardian, treasury);
+        vm.expectRevert(IMarketConfig.InvalidConfiguration.selector);
+        new Veyra(address(usd), address(eth), admin, admin, guardian, treasury);
+        vm.expectRevert(IMarketConfig.InvalidConfiguration.selector);
+        new Veyra(address(usd), address(eth), admin, oracle, oracle, treasury);
+        vm.expectRevert(IMarketConfig.InvalidConfiguration.selector);
+        new Veyra(address(usd), address(eth), admin, oracle, address(0), treasury);
     }
 
     function test_ZeroPricePublicationPreservesThePreviousQuoteAndTime() public {
         publish(2000e6);
         uint256 originalTime = v.priceUpdatedAt();
         vm.warp(originalTime + 4);
-        vm.prank(admin);
+        vm.prank(oracle);
         vm.expectRevert(IMarketConfig.InvalidPrice.selector);
         v.publishPrice(0);
         assertEq(v.price(), 2000e6);
@@ -34,6 +40,10 @@ contract DeploymentTest is VeyraFixture {
         assertEq(usd.decimals(), 6);
         assertEq(eth.decimals(), 18);
         assertEq(v.admin(), admin);
+        assertEq(v.oracle(), oracle);
+        assertEq(v.guardian(), guardian);
+        assertEq(v.maxActiveLoans(), 100);
+        assertFalse(v.openingsPaused());
         assertEq(v.treasury(), treasury);
         assertTrue(v.enabled(address(usd)) && v.enabled(address(eth)));
         assertEq(v.equity(), 0);

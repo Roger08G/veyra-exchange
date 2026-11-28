@@ -16,6 +16,8 @@ abstract contract VeyraFixture is Test {
     MockUSD internal usd;
     MockETH internal eth;
     address internal admin = makeAddr("admin");
+    address internal oracle = makeAddr("oracle");
+    address internal guardian = makeAddr("guardian");
     address internal treasury = makeAddr("treasury");
     address internal lp = makeAddr("lp");
     address internal borrower = makeAddr("borrower");
@@ -24,7 +26,7 @@ abstract contract VeyraFixture is Test {
     function setUp() public virtual {
         usd = new MockUSD(address(this));
         eth = new MockETH(address(this));
-        v = new Veyra(address(usd), address(eth), admin, treasury);
+        v = new Veyra(address(usd), address(eth), admin, oracle, guardian, treasury);
     }
 
     function fund(address who, IERC20 asset, uint256 amount) internal {
@@ -36,7 +38,7 @@ abstract contract VeyraFixture is Test {
     }
 
     function publish(uint256 value) internal {
-        vm.prank(admin);
+        vm.prank(oracle);
         v.publishPrice(value);
     }
 }

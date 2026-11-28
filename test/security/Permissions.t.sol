@@ -70,7 +70,7 @@ contract PermissionsTest is VeyraFixture {
         assertTrue(v.enabled(address(usd)));
     }
 
-    function testOnlyAdminCanPublishAndChangeRegisteredAssets() public {
+    function testOnlyTheTwoConfiguredAssetsCanBeEnabled() public {
         uint256 original = v.price();
         vm.startPrank(treasury);
         vm.expectRevert(abi.encodeWithSelector(Access.Unauthorized.selector, treasury));
@@ -84,6 +84,98 @@ contract PermissionsTest is VeyraFixture {
         vm.prank(admin);
         vm.expectRevert(abi.encodeWithSelector(IMarketConfig.UnsupportedAsset.selector, address(lookalike)));
         v.setEnabled(address(lookalike), true);
+    }
+
+    function testFourProtocolRolesAndMinterHaveIndependentPermissions() public {
+        address[5] memory actors = [admin, oracle, guardian, treasury, address(this)];
+        for (uint256 i; i < actors.length; ++i) {
+            address actor = actors[i];
+            bytes memory unauthorized = abi.encodeWithSelector(Access.Unauthorized.selector, actor);
+            vm.startPrank(actor);
+            if (actor != oracle) {
+                vm.expectRevert(unauthorized);
+                v.publishPrice(2000e6);
+            }
+            if (actor != admin) {
+                vm.expectRevert(unauthorized);
+                v.setEnabled(address(eth), false);
+                vm.expectRevert(unauthorized);
+                v.resumeOpenings();
+            }
+            if (actor != admin && actor != guardian) {
+                vm.expectRevert(unauthorized);
+                v.pauseOpenings();
+            }
+            if (actor != treasury) {
+                vm.expectRevert(unauthorized);
+                v.withdrawRevenue(address(usd), 1);
+            }
+            if (actor != address(this)) {
+                vm.expectRevert(unauthorized);
+                usd.mint(actor, 1);
+            }
+            vm.stopPrank();
+        }
+        assertTrue(v.enabled(address(eth)));
+        assertFalse(v.openingsPaused());
+    }
+
+    function testPauseStopsOnlyNewBorrowingWhileRepaymentAndSettlementContinue() public {
+        address secondBorrower = makeAddr("secondBorrower");
+        address applicant = makeAddr("applicant");
+        fund(lp, usd, 3_100e6);
+        vm.prank(lp);
+        v.supply(3_000e6);
+        fund(borrower, eth, 1 ether);
+        fund(borrower, usd, 20e6);
+        fund(secondBorrower, eth, 1 ether);
+        fund(liquidator, usd, 1_200e6);
+        fund(applicant, eth, 1 ether);
+        publish(2_000e6);
+        vm.prank(borrower);
+        uint256 first = v.openLoan(1_000e6, 1 ether);
+        vm.prank(secondBorrower);
+        uint256 second = v.openLoan(1_000e6, 1 ether);
+        vm.expectEmit(true, false, false, true, address(v));
+        emit IMarketConfig.OpeningsPauseChanged(guardian, true);
+        vm.prank(guardian);
+        v.pauseOpenings();
+        assertTrue(v.openingsPaused());
+        vm.prank(applicant);
+        vm.expectRevert(IMarketConfig.OpeningsArePaused.selector);
+        v.openLoan(100e6, 1 ether);
+        vm.warp(vm.getBlockTimestamp() + 3601);
+        vm.prank(borrower);
+        v.repayAll(first);
+        vm.prank(liquidator);
+        vm.expectRevert(IMarketConfig.StalePrice.selector);
+        v.liquidate(second);
+        publish(630e6);
+        vm.prank(liquidator);
+        v.liquidate(second);
+        assertEq(v.activeLoanCount(), 0);
+        fund(applicant, usd, 30e6);
+        vm.startPrank(applicant);
+        v.subscribe();
+        v.renew();
+        v.pay(lp, 5e6);
+        v.withdraw(address(usd), 1e6);
+        vm.stopPrank();
+        vm.startPrank(lp);
+        v.supply(10e6);
+        v.redeem(10e6);
+        vm.stopPrank();
+        vm.prank(treasury);
+        v.withdrawRevenue(address(usd), 1e6);
+        vm.expectEmit(true, false, false, true, address(v));
+        emit IMarketConfig.OpeningsPauseChanged(admin, false);
+        vm.prank(admin);
+        v.resumeOpenings();
+        vm.prank(applicant);
+        v.openLoan(100e6, 1 ether);
+        vm.prank(admin);
+        v.pauseOpenings();
+        assertTrue(v.openingsPaused());
     }
 
     function testOnlyConfiguredMinterIssuesMockTokens() public {

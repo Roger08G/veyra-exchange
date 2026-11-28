@@ -40,6 +40,9 @@ interface ILoans {
     function loanOpenedAt(uint256 id) external view returns (uint256);
     function activeLoan(address borrower) external view returns (uint256);
     function activeLoanCount() external view returns (uint256);
+    /// @notice Zero-based index in the active set. Closures can change the ordering.
+    /// Read the count and indexed IDs at the same block.
+    function activeLoanIdAt(uint256 index) external view returns (uint256);
     function totalCollateral() external view returns (uint256);
     /// @notice Interest, debt and remainder are projected at this block. lastAccrued is the last stored settlement time.
     function loan(uint256 id) external view returns (LoanView memory);
