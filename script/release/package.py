@@ -14,7 +14,7 @@ DEPENDENCY = "lib/forge-std"
 
 
 def git(directory, *args):
-    return subprocess.check_output(["git", "-C", directory, *args])
+    return subprocess.check_output(["git", "-C", directory, "-c", "core.autocrlf=false", *args])
 
 
 def archive_into(destination, directory, commit, prefix):
