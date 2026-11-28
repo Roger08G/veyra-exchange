@@ -13,7 +13,8 @@ from urllib.error import URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[2]
-ROLES = ("admin", "treasury", "lp1", "lp2", "borrower1", "borrower2", "liquidator", "payer", "recipient", "subscriber")
+ROLES = ("minter", "admin", "oracle", "guardian", "treasury", "lp1", "lp2", "borrower1", "borrower2",
+         "liquidator", "payer", "recipient", "subscriber")
 HTTP = build_opener(ProxyHandler({}))
 
 
@@ -28,6 +29,16 @@ def command(*args, **kwargs):
         args, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
         check=True, timeout=120, **kwargs,
     ).stdout.strip()
+
+
+def source_identity():
+    packaged = ROOT / "SOURCE_VERSION.json"
+    if packaged.is_file() and not (ROOT / ".git").exists():
+        return {**json.loads(packaged.read_text(encoding="utf-8")), "dirtyWorkingTree": None}
+    return {
+        "commit": command("git", "rev-parse", "HEAD"),
+        "dirtyWorkingTree": bool(command("git", "status", "--porcelain")),
+    }
 
 
 class Node:
@@ -48,14 +59,15 @@ class Node:
 
 
 @contextmanager
-def fresh_node():
+def fresh_node(extra_accounts=0):
     with socket.socket() as port_selector:
         port_selector.bind(("127.0.0.1", 0))
         port = port_selector.getsockname()[1]
     node = Node(f"http://127.0.0.1:{port}")
     process = subprocess.Popen(
         ["anvil", "--host", "127.0.0.1", "--port", str(port), "--chain-id", "31337",
-         "--hardfork", "cancun", "--gas-limit", "30000000", "--order", "fifo", "--quiet"],
+         "--hardfork", "cancun", "--accounts", str(len(ROLES) + extra_accounts),
+         "--gas-limit", "30000000", "--order", "fifo", "--quiet"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
@@ -115,15 +127,15 @@ class Market:
     def __init__(self, node, report):
         self.node = node
         self.report = report
-        self.roles = dict(zip(ROLES, node.rpc("eth_accounts"), strict=True))
+        self.roles = dict(zip(ROLES, node.rpc("eth_accounts")[:len(ROLES)], strict=True))
         report["roles"] = self.roles
         report["chainId"] = int(node.rpc("eth_chainId"), 16)
         check("Anvil chain ID", report["chainId"], 31337)
         with TemporaryDirectory() as temp:
             command(
-                "forge", "script", "script/deploy/Deploy.s.sol:DeployVeyra", "--sig", "run(address,address)",
-                self.roles["admin"], self.roles["treasury"], "--rpc-url", node.url,
-                "--unlocked", "--sender", self.roles["admin"], "--broadcast", "--slow", "--non-interactive",
+                "forge", "script", "script/deploy/Deploy.s.sol:DeployVeyra", "--sig", "run(address,address,address,address,address)",
+                *(self.roles[role] for role in ("minter", "admin", "oracle", "guardian", "treasury")), "--rpc-url", node.url,
+                "--unlocked", "--sender", self.roles["minter"], "--broadcast", "--slow", "--non-interactive",
                 env=dict(os.environ, FOUNDRY_BROADCAST=temp),
             )
             deployment = json.loads(next(Path(temp).rglob("run-latest.json")).read_text(encoding="utf-8"))
@@ -145,13 +157,16 @@ class Market:
     def tx(self, actor, method, *args, contract=None):
         return Transaction(actor, contract or self.protocol, method, args)
 
-    def mine(self, *transactions, timestamp=None, record=True):
+    def mine(self, *transactions, timestamp=None, record=True, expect_success=True):
         """Submit in FIFO order and require every receipt to have that exact block and index."""
         hashes = []
         for tx in transactions:
+            # Fund valuation can visit all 100 active loans. The measured call budget
+            # is 1,772,000 gas, plus transaction overhead.
+            gas_limit = 2_000_000 if tx.method in ("supply", "redeem") else 700_000
             hashes.append(self.node.rpc("eth_sendTransaction", {
                 "from": self.roles[tx.actor], "to": tx.contract.address,
-                "data": tx.contract.data(tx.method, tx.args), "gas": hex(700_000),
+                "data": tx.contract.data(tx.method, tx.args), "gas": hex(gas_limit),
             }))
         target = timestamp if timestamp is not None else self.node.timestamp() + 1
         self.node.rpc("evm_setNextBlockTimestamp", target)
@@ -165,7 +180,7 @@ class Market:
                 self.report["transactions"].append({
                     "actor": tx.actor, "method": tx.method, "args": tx.args, "timestamp": target, "receipt": receipt,
                 })
-            check(f"{tx.actor}.{tx.method} status ({tx_hash})", receipt["status"], "0x1")
+            check(f"{tx.actor}.{tx.method} status ({tx_hash})", receipt["status"], "0x1" if expect_success else "0x0")
             check("receipt block", receipt["blockHash"], block["hash"])
             check("receipt index", int(receipt["transactionIndex"], 16), index)
         return target
@@ -174,7 +189,7 @@ class Market:
         transactions = []
         for role, token, amount in entries:
             transactions.extend([
-                self.tx("admin", "mint", self.roles[role], amount, contract=token),
+                self.tx("minter", "mint", self.roles[role], amount, contract=token),
                 self.tx(role, "approve", self.protocol.address, amount, contract=token),
                 self.tx(role, "deposit", token.address, amount),
             ])

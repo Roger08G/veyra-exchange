@@ -1,0 +1,132 @@
+"""Read-only monitor of a private Veyra instance. All contract reads use the same block."""
+import argparse
+import json
+from http.client import HTTPException
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "verify"))
+from anvil import Contract, Node, check
+from checkpoint import verify_market
+
+
+class Snapshot(Node):
+    def __init__(self, port):
+        super().__init__(f"http://127.0.0.1:{port}")
+        self.head = self.rpc("eth_getBlockByNumber", "latest", False)
+
+    def rpc(self, method, *params):
+        if method == "eth_call":
+            params = (*params[:-1], self.head["number"])
+        return super().rpc(method, *params)
+
+
+def inspect(home, port):
+    manifest = json.loads((home / "instance.json").read_text(encoding="utf-8"))
+    node = Snapshot(port)
+    check("manifest chain", manifest["chainId"], 31337)
+    verify_market(node, manifest)
+    contracts = {name: Contract(name, manifest["contracts"][name], node) for name in ("MockUSD", "MockETH", "Veyra")}
+    market = contracts["Veyra"]
+    for role in ("admin", "oracle", "guardian", "treasury"):
+        check(role, market.read(role), int(manifest["roles"][role], 16))
+    alerts = []
+
+    def alert(level, reason):
+        alerts.append({"level": level, "reason": reason})
+
+    now = int(node.head["timestamp"], 16)
+    publication = market.read("priceUpdatedAt")
+    age = now - publication
+    pending = node.rpc("eth_getBlockByNumber", "pending", False)
+    next_age = int(pending["timestamp"], 16) - publication
+    _, _, ttl, _, liquidation_ltv, _ = market.read("parameters")
+    price = market.read("price")
+    fresh = bool(price) and 0 <= age <= ttl
+    if not fresh:
+        alert("warning", "price_unavailable")
+    elif next_age > ttl:
+        alert("warning", "price_expires_before_next_block")
+    elif max(age, next_age) >= ttl * 9 // 10:
+        alert("warning", "price_near_expiry")
+    count, cap = market.read("activeLoanCount"), market.read("maxActiveLoans")
+    if count > cap:
+        alert("critical", "loan_count_exceeds_cap")
+    elif count >= cap * 9 // 10:
+        alert("warning", "loan_capacity")
+    locked = market.read("totalCollateral")
+    cash, equity = market.read("cash"), market.read("equity")
+    if cap != 100:
+        alert("critical", "unexpected_loan_cap")
+    outstanding, collateral = 0, 0
+    seen = set()
+    eligible = [] if fresh else None
+    for index in range(min(count, 100)):
+        loan_id = market.read("activeLoanIdAt", index)
+        _, status, principal, interest, debt, _, _, _, _, pledge = market.read("loan", loan_id)
+        if status != 1 or loan_id in seen or debt != principal + interest:
+            alert("critical", f"position_inconsistent_{loan_id}")
+        seen.add(loan_id)
+        outstanding += debt
+        collateral += pledge
+        if fresh and debt * 10**18 * 10_000 > pledge * price * liquidation_ltv:
+            eligible.append(loan_id)
+    if eligible:
+        alert("warning", "liquidatable_positions")
+    if cash + outstanding != equity or collateral != locked:
+        alert("critical", "position_totals_mismatch")
+    if market.read("openingsPaused"):
+        alert("warning", "openings_paused")
+    if equity < cash:
+        alert("critical", "equity_below_cash")
+    elif equity and cash == 0:
+        alert("warning", "pool_cash_exhausted")
+    reserves = {}
+    for name, getter, pool in (("MockUSD", "usd", cash), ("MockETH", "eth", locked)):
+        token = contracts[name]
+        check(getter, market.read(getter), int(token.address, 16))
+        check(name + " minter", token.read("minter"), int(manifest["roles"]["minter"], 16))
+        check(name + " decimals", token.read("decimals"), 6 if name == "MockUSD" else 18)
+        if not market.read("enabled", token.address):
+            alert("warning", name + "_disabled")
+        available = market.read("totalAvailable", token.address)
+        retained = market.read("retained", token.address)
+        held = token.read("balanceOf", market.address)
+        difference = held - (available + retained + pool)
+        reserves[name] = {"custody": held, "available": available, "retained": retained,
+                          "poolOrCollateral": pool, "difference": difference}
+        if difference < 0:
+            alert("critical", name + "_custody_deficit")
+        elif difference > 0:
+            alert("warning", name + "_unassigned_surplus")
+    check("snapshot block hash", node.rpc("eth_getBlockByNumber", node.head["number"], False)["hash"], node.head["hash"])
+    status = "warning" if alerts else "ok"
+    if any(a["level"] == "critical" for a in alerts):
+        status = "critical"
+    return {"status": status, "block": int(node.head["number"], 16), "blockHash": node.head["hash"],
+            "timestamp": now, "priceAgeSeconds": age, "pendingPriceAgeSeconds": next_age, "activeLoans": count, "loanCap": cap,
+            "liquidatableIds": eligible, "outstandingDebt": outstanding, "cash": cash, "equity": equity, "reserves": reserves, "alerts": alerts}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--home", type=Path, required=True)
+    parser.add_argument("--port", type=int, default=8545)
+    parser.add_argument("--watch", type=int, metavar="SECONDS")
+    args = parser.parse_args()
+    if args.watch is not None and args.watch < 1:
+        parser.error("--watch must be positive")
+    while True:
+        try:
+            report = inspect(args.home, args.port)
+        except (OSError, HTTPException, ValueError, KeyError, TypeError, RuntimeError) as exc:
+            report = {"status": "critical", "error": str(exc)}
+        print(json.dumps(report, ensure_ascii=False), flush=True)
+        if args.watch is None:
+            return {"ok": 0, "warning": 1, "critical": 2}[report["status"]]
+        time.sleep(args.watch)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

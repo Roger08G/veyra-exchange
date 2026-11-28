@@ -4,7 +4,7 @@ import json
 import subprocess
 from hashlib import sha256
 
-from anvil import ROOT, Market, check, command, fresh_node
+from anvil import ROOT, Market, check, command, fresh_node, source_identity
 
 USD = 10**6
 ETH = 10**18
@@ -20,10 +20,12 @@ def verify_deployment(market):
         name: sha256(bytes.fromhex(market.node.rpc("eth_getCode", address, "latest")[2:])).hexdigest()
         for name, address in contracts.items()
     }
-    for name, address in (("admin", roles["admin"]), ("treasury", roles["treasury"]),
+    for name, address in (("admin", roles["admin"]), ("oracle", roles["oracle"]),
+                          ("guardian", roles["guardian"]), ("treasury", roles["treasury"]),
                           ("usd", market.usd.address), ("eth", market.eth.address)):
         check(name, p.read(name), int(address, 16))
     for token, decimals in ((market.usd, 6), (market.eth, 18)):
+        check("mock minter", token.read("minter"), int(roles["minter"], 16))
         check("token decimals", token.read("decimals"), decimals)
         check("enabled asset", p.read("enabled", token.address), 1)
         check("initial custody", token.read("balanceOf", p.address), 0)
@@ -31,6 +33,8 @@ def verify_deployment(market):
     market.claim("basic terms", p.read("planTerms", False), (10, 20, 100, 800))
     market.claim("paid terms", p.read("planTerms", True), (5, 5, 50, 500))
     market.claim("initial price", p.read("price"), 2000 * USD)
+    market.claim("maximum active loans", p.read("maxActiveLoans"), 100)
+    market.claim("initial openings pause", p.read("openingsPaused"), 0)
     price_receipt = market.report["deploymentReceipts"][-1]
     price_block = market.node.rpc("eth_getBlockByHash", price_receipt["blockHash"], False)
     check("price timestamp", p.read("priceUpdatedAt"), int(price_block["timestamp"], 16))
@@ -82,7 +86,7 @@ def principal_scenario(m):
     m.claim("first principal, interest and debt after partial pay", p.read("loan", first_id)[2:5], (500 * USD, 0, 500 * USD))
 
     final_time = opened + 365 * DAY
-    pay_and_update = [m.tx("borrower1", "repay", first_id, 520 * USD), m.tx("admin", "publishPrice", 630 * USD)]
+    pay_and_update = [m.tx("borrower1", "repay", first_id, 520 * USD), m.tx("oracle", "publishPrice", 630 * USD)]
     # Observe the prefix at exactly the liquidation timestamp, then replay it in the final canonical block.
     snapshot = m.node.rpc("evm_snapshot")
     m.mine(*pay_and_update, timestamp=final_time, record=False)
@@ -128,9 +132,9 @@ def principal_scenario(m):
 def surplus_scenario(m):
     usd, eth, p, roles = m.usd, m.eth, m.protocol, m.roles
     m.fund([("lp1", usd, 1600 * USD), ("liquidator", usd, 1600 * USD), ("borrower2", eth, ETH)])
-    m.mine(m.tx("lp1", "supply", 1600 * USD), m.tx("admin", "publishPrice", 3000 * USD))
+    m.mine(m.tx("lp1", "supply", 1600 * USD), m.tx("oracle", "publishPrice", 3000 * USD))
     # The first position in a fresh instance has ID 1. The receipt binds that ID to the same-block close.
-    m.mine(m.tx("borrower2", "openLoan", 1600 * USD, ETH), m.tx("admin", "publishPrice", 2000 * USD),
+    m.mine(m.tx("borrower2", "openLoan", 1600 * USD, ETH), m.tx("oracle", "publishPrice", 2000 * USD),
            m.tx("liquidator", "liquidate", 1))
     seized, returned = 84 * ETH // 100, 16 * ETH // 100
     liquidation_event(m, 1, (1600 * USD, 1600 * USD, 0, 1600 * USD, 0, seized, returned, 2000 * USD))
@@ -147,8 +151,7 @@ def surplus_scenario(m):
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     versions = {name: command(name, "--version").splitlines()[0] for name in ("forge", "cast", "anvil")}
-    versions["commit"] = command("git", "rev-parse", "HEAD")
-    versions["dirtyWorkingTree"] = bool(command("git", "status", "--porcelain"))
+    versions.update(source_identity())
     for name, scenario in (("principal", principal_scenario), ("sobrante", surplus_scenario)):
         economic_reference = None
         for run in (1, 2):
