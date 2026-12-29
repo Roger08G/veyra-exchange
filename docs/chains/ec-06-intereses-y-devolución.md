@@ -6,7 +6,7 @@ La cadena económica `EC-06` gestiona la evolución de los intereses de los pré
 
 El objetivo de esta cadena es calcular el interés simple sobre el principal pendiente de cada préstamo y permitir que su deuda se devuelva conforme a las reglas aplicables. Al saldarse la deuda, debe gestionarse la liberación de la garantía restante, manteniendo separados los fondos del prestatario, el patrimonio del fondo y los ingresos del protocolo.
 
-El préstamo conserva la tasa de su plan de apertura. El interés simple se devenga por segundo hasta el cierre.
+El préstamo conserva la tasa determinada por la utilización al abrir. El interés simple se devenga por segundo hasta el cierre.
 
 > Tokens permitidos: [tokens](../tokens.md)
 
@@ -20,7 +20,7 @@ En esta cadena intervienen los siguientes actores:
 - El **fondo de liquidez EC-04** recibe íntegramente el principal y el interés.
 - La cadena de **préstamos y garantías `EC-05`** registra la apertura, el principal inicial, la tasa fijada y la garantía asociada al préstamo.
 - **EC-07** puede cerrar un préstamo elegible. Cada operación parte del estado confirmado por la anterior.
-- **EC-08** registra la comisión de apertura en su cadena de origen. El interés de EC-06 corresponde al fondo.
+- **EC-08** registra el ingreso de apertura neto de reserva en su cadena de origen. El interés de EC-06 corresponde al fondo.
 - El **administrador** configura los parámetros autorizados del sistema. Esta función no le permite apropiarse de fondos o garantías ni modificar arbitrariamente la deuda de los usuarios.
 
 ## Variables y Estado Contable
@@ -33,7 +33,7 @@ La deuda pendiente, los fondos recibidos para devolverla, la liquidez del fondo,
 
 **Reglas contables.** La devolución cubre primero el interés entero pendiente y después el principal.
 
-El fondo reconoce todo el interés entero devengado al valorar su patrimonio. Cuando cobra, aumenta su caja y disminuye su crédito por igual importe.
+Se proyecta el interés entero devengado de cada posición y EC-04 descuenta el deterioro neto. Cuando cobra, aumenta la caja y disminuye el crédito por igual importe.
 
 La devolución sale del disponible de MockUSD del prestatario. Al saldar, la garantía vuelve a su disponible de MockETH.
 
@@ -149,7 +149,7 @@ D(p,\tau)=P(p,\tau)+I_{\text{pendiente}}(p,\tau)+O(p,\tau)
 - $I_{\text{pendiente}}(p,\tau)$: interés devengado y no pagado.
 - $O(p,\tau)$: cero en el MVP. El préstamo exige exclusivamente principal e interés entero pendiente.
 
-En v0.1.0, $O=0$ durante toda la vida del préstamo. La comisión de apertura ya se cobró.
+En v0.2.0, $O=0$ durante toda la vida del préstamo. La comisión de apertura ya se cobró.
 
 ### Invariante `INV-03` - Monotonía de Intereses
 
@@ -304,7 +304,7 @@ A_{\text{fondo}}(q)=\sum_{j\in J_{\text{fondo}}} A_j(q)
 - $J_{\text{fondo}}$: partidas del fondo a las que se asigna el importe, según la configuración definida.
 - $A_j(q)$: importe de la devolución aplicado a la partida $j$ del fondo.
 
-El cobro aumenta la caja y reduce los derechos por principal o intereses. Al mismo instante, el patrimonio del fondo se conserva.
+El cobro aumenta la caja y reduce los derechos por igual importe. H se conserva si el crédito ya se valoraba íntegro. En otro caso aumenta por la disminución del deterioro sin cobertura.
 
 EC-08 recibe cero por las devoluciones.
 

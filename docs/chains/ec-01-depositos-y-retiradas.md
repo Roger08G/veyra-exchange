@@ -14,7 +14,7 @@ En esta cadena intervienen tres actores:
 
 - El usuario deposita **MockUSD** o **MockETH**, consulta su saldo y solicita retiradas de sus propios fondos disponibles.
 - El contrato de cuentas de Veyra valida los tokens admitidos, actualiza los saldos y ejecuta las retiradas cuando corresponde.
-- El administrador configura las dos direcciones autorizadas para la instancia y puede deshabilitar un activo solo cuando no respalde saldos, garantías, caja, ingresos ni obligaciones abiertas del mercado. Estos permisos no le conceden control sobre los saldos de usuarios.
+- El administrador configura las dos direcciones autorizadas para la instancia y puede deshabilitar un activo solo cuando no respalde saldos, garantías, caja, reserva de pérdidas, ingresos ni obligaciones abiertas del mercado. Estos permisos no le conceden control sobre los saldos de usuarios.
 
 ## Variables y Estado Contable
 
@@ -74,10 +74,10 @@ Las dos relaciones se comprueban por token. La primera verifica el respaldo de l
 
 $$
 \begin{aligned}
-B_{\text{contrato}}(t) - I_{\text{protocolo}}(t)
+B_{\text{contrato}}(t) - G(t) - L(t) - R(t) - I_{\text{protocolo}}(t)
 &\geq \sum_{u \in U} B_{\text{disponible}}(u,t), \\
 B_{\text{contrato}}(t)
-&= \sum_{u \in U} B_{\text{disponible}}(u,t) + G(t) + L(t) + I_{\text{protocolo}}(t) + X(t).
+&= \sum_{u \in U} B_{\text{disponible}}(u,t) + G(t) + L(t) + R(t) + I_{\text{protocolo}}(t) + X(t).
 \end{aligned}
 $$
 
@@ -88,7 +88,7 @@ $$
 - $B_{\text{contrato}}(t)$: saldo real del token $t$ custodiado por el contrato.
 - $I_{\text{protocolo}}(t)$: ingresos cobrados y todavía retenidos en el token $t$, después de restar las retiradas de tesorería.
 - $B_{\text{disponible}}(u,t)$: saldo disponible del usuario $u$ para el token $t$.
-- $G(t)$ y $L(t)$: garantía bloqueada y caja libre, respectivamente, en el token $t$.
+- $G(t)$, $L(t)$ y $R(t)$ son garantía bloqueada, caja libre y reserva de pérdidas. Solo MockUSD tiene caja y reserva. La parte de la reserva que cubre un deterioro continúa segregada hasta el cierre.
 - $X(t)$: excedente de transferencias directas sin atribuir, medido por esas entradas. Un déficit o un descuadre de otra partida no se puede compensar ajustando el excedente. En las pruebas se reconstruye X desde los envíos directos conocidos y se contrasta con el saldo final. Calcular X por diferencia y usar esa misma diferencia para verificar la igualdad ocultaría errores de contabilización.
 
 ### Invariante `INV-02` - Consistencia Contable

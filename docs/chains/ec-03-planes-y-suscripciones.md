@@ -6,7 +6,7 @@ La cadena económica `EC-03` gestiona los planes de las cuentas de Veyra, la con
 
 El objetivo de esta cadena es determinar el plan vigente de cada cuenta y proporcionar sus condiciones a las operaciones que dependen de él. También gestiona la contratación y la renovación manual del plan de pago, así como el registro de las cuotas efectivamente cobradas como ingresos del protocolo.
 
-La v0.1.0 contempla un plan básico y un plan de pago de duración fija y renovación manual.
+La v0.2.0 contempla un plan básico y un plan de pago de duración fija y renovación manual.
 
 > Tokens permitidos: [tokens](../tokens.md)
 
@@ -185,7 +185,7 @@ Para cada operación cuyo plan se determina al ejecutarse, la tasa utilizada coi
 - $\operatorname{tasaUtilizada}(o)$: tasa aplicada a la operación.
 - $\operatorname{tasaVigente}(u_o,\operatorname{tipo}(o),\tau_o)$: tasa aplicable según el plan efectivamente vigente y la configuración correspondiente.
 
-Las comisiones usan la tarifa del plan al ejecutar la operación. La tasa del préstamo se conserva desde su apertura.
+El plan fija las tarifas de pago, retirada y apertura. La tasa anual del préstamo depende de la utilización tras el desembolso, igual para ambos planes. La tasa y la tarifa de apertura se fijan en ese instante. `planTerms` devuelve la tasa base y `quoteRate` calcula la aplicable al importe.
 
 ### Invariante `INV-05` - Caducidad de Planes
 

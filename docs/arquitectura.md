@@ -1,8 +1,8 @@
-# Arquitectura de integración del MVP
+# Arquitectura de integración de Veyra
 
-El MVP despliega tres contratos en Anvil. `MockUSD` y `MockETH` emiten los activos de prueba. `Veyra` recibe las autorizaciones ERC-20, custodia ambos activos y ejecuta las operaciones. Sus módulos internos permiten que una apertura mueva caja, disponible, garantía, deuda e ingresos en una sola transacción. Las reglas y las unidades de cada partida se mantienen en las [ocho fichas económicas](./economic.md).
+El MVP despliega tres contratos en Anvil. `MockUSD` y `MockETH` emiten los activos de prueba. `Veyra` recibe las autorizaciones ERC-20, custodia ambos activos y ejecuta las operaciones. Sus módulos internos permiten que una apertura mueva caja, disponible, garantía, deuda, reserva e ingresos en una sola transacción. Las reglas y las unidades de cada partida se mantienen en las [ocho fichas económicas](./economic.md).
 
-La [interfaz pública](../src/interface/IVeyra.sol) reúne los dominios del mercado. El [contrato de custodia](../src/core/Veyra.sol) compone las operaciones. Las bibliotecas `Accounts`, `Loans`, `Pool` y `MarketPrice` gestionan el estado que se describe a continuación.
+La [interfaz pública](../src/interface/IVeyra.sol) reúne los dominios del mercado. El [contrato de custodia](../src/core/Veyra.sol) compone las operaciones. Las bibliotecas `Accounts`, `Loans`, `Pool`, `Redemptions`, `Risk` y `MarketPrice` gestionan el estado que se describe a continuación.
 
 ## Directorios
 
@@ -31,7 +31,8 @@ Al componer una operación, `core/` pasa a cada módulo solo los datos que neces
 | `IAccounts` | Depositar, retirar y consultar disponible individual y total por token. | Cuentas (EC-01) actualiza ambas cifras en la misma operación, también cuando otro dominio necesita cargar o abonar un disponible. |
 | `IPayments` | Pagar en MockUSD desde la cuenta del emisor. | Pagos (EC-02) calcula el reparto con el plan vigente y coordina cuentas e ingresos. El evento identifica el pago. |
 | `IPlans` | Contratar, renovar y consultar vigencia y caducidad. | Planes (EC-03) mantiene el periodo del titular y resuelve las condiciones aplicables en un instante. |
-| `IPool` | Aportar, reembolsar y consultar caja, patrimonio, participaciones y suministro. | Fondo (EC-04) escribe la caja y las participaciones. Para valorar el fondo usa la deuda proyectada por préstamos al mismo instante. |
+| `ISolvency` | Cotización, tasa máxima, exposición, valoración, reserva, recapitalización y cola. | `Risk` calcula admisión y reparto. `Loans` proyecta la cartera. `Pool` conserva reserva y pérdidas. `Redemptions` enlaza solicitudes con inserción y cancelación O(1). |
+| `IPool` | Aportar, reembolsar y consultar caja, patrimonio, participaciones y suministro. | Fondo (EC-04) escribe la caja y las participaciones. Para valorar el fondo usa la deuda proyectada menos el deterioro sin cobertura al mismo instante. |
 | `ILoans` | Abrir, devolver y consultar por ID el titular, estado, condiciones, garantía y deuda. | Préstamos (EC-05 y EC-06) mantiene el índice de activos, el principal, el interés con su resto fraccionario y el bloqueo por posición. Los ID cerrados conservan su identidad. |
 | `ILiquidations` | Liquidar una posición identificada desde una cuenta distinta del prestatario. | Liquidaciones (EC-07) calcula elegibilidad, repago, reparto y pérdida. Cuentas, fondo y préstamos aplican sus respectivas variaciones en el mismo cierre. |
 | `ITreasury` | Consultar el retenido por token y retirarlo hacia la tesorería fija. | Ingresos (EC-08) registra los cobros de origen y descuenta el importe retirado. Solo las operaciones económicas previstas pueden registrar cobros. |
@@ -43,10 +44,10 @@ Para integrarse por ABI, `deposit(token, amount)` requiere una autorización ERC
 
 ### Ejemplo de integración de una apertura
 
-1. `Veyra` identifica al prestatario por el remitente. Planes entrega las condiciones vigentes y el módulo de precio aporta la última publicación válida.
-2. Préstamos comprueba que el titular puede abrir, que su garantía permite el principal solicitado y que se cumplen el límite de una posición activa y la disponibilidad de fondos.
-3. Fondo descuenta el principal bruto de caja. Cuentas descuenta el MockETH disponible y acredita el MockUSD neto. Préstamos registra el bloqueo, el ID y la deuda con las condiciones de apertura. Ingresos contabiliza la comisión efectivamente cobrada.
-4. El evento de apertura identifica la operación y el cobro. La integración comprueba que caja, disponible e ingresos cuadran con el bruto, que la custodia física de ambos tokens permanece constante y que la nueva deuda mantiene el patrimonio del fondo en ese instante. [Regla de apertura](./chains/ec-05-prestamos-y-garantias.md)
+1. `Veyra` identifica al prestatario por el remitente. Planes entrega la comisión vigente y el módulo de precio aporta la última publicación válida.
+2. Préstamos comprueba que el titular puede abrir, que su garantía permite el principal solicitado y que se cumplen el límite de una posición activa y la disponibilidad de fondos. Se aplican además la comprobación de cola y deterioro, los límites de exposición, el tope de utilización y la tasa máxima.
+3. Fondo descuenta el principal bruto de caja. Cuentas descuenta el MockETH disponible y acredita el MockUSD neto. Préstamos registra el bloqueo, el ID y la deuda con las condiciones de apertura. Fondo segrega la dotación de reserva e ingresos registra el resto de la comisión.
+4. El evento de apertura identifica la operación y el cobro. La integración comprueba que caja, disponible, reserva e ingresos cuadran con el bruto, que la custodia física de ambos tokens permanece constante y que la nueva deuda mantiene el patrimonio del fondo en ese instante. [Regla de apertura](./chains/ec-05-prestamos-y-garantias.md)
 
 ## Orden de integración
 

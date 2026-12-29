@@ -6,7 +6,7 @@ La cadena económica `EC-05` gestiona la apertura y el desembolso de préstamos 
 
 El objetivo de esta cadena es permitir que una cuenta solicite un préstamo respaldado por una garantía suficiente y que el fondo desembolse el capital conforme a sus límites y liquidez. La garantía debe permanecer separada de los fondos disponibles mientras respalde obligaciones, y la deuda y las condiciones del préstamo deben quedar registradas.
 
-En `v0.1.0` existe un único mercado de préstamos y cada cuenta puede tener como máximo un préstamo activo. La tasa de interés y la comisión de apertura se fijan al abrirlo según el plan vigente. La devolución de la deuda corresponde a `EC-06` y la liquidación y las pérdidas, a `EC-07`.
+En `v0.2.0` existe un único mercado de préstamos y cada cuenta puede tener como máximo un préstamo activo. Al abrir se fija la tasa de interés según la utilización y la comisión según el plan vigente. La devolución de la deuda corresponde a `EC-06` y la liquidación y las pérdidas, a `EC-07`.
 
 > Tokens permitidos: [tokens](../tokens.md)
 
@@ -20,17 +20,21 @@ En esta cadena intervienen los siguientes actores:
 - El **contrato de préstamos de Veyra** valida la solicitud, registra el préstamo y sus condiciones, y coordina el bloqueo de la garantía y el desembolso.
 - El **contrato de cuentas** bloquea MockETH del prestatario y acredita el desembolso en su disponible de MockUSD.
 - El **fondo de liquidez `EC-04`** proporciona el capital disponible para los préstamos; la liquidez del fondo es distinta de los saldos disponibles de los usuarios, las garantías y los ingresos del protocolo.
-- La cadena de **planes y suscripciones `EC-03`** proporciona las condiciones aplicables al plan vigente al abrir el préstamo.
+- La cadena de **planes y suscripciones `EC-03`** proporciona la tarifa de apertura del plan vigente al abrir el préstamo.
 - La cadena de **intereses y devolución `EC-06`** gestiona la evolución de la deuda y su devolución, incluida la liberación de la garantía restante al saldarla.
 - La cadena de **liquidaciones y pérdidas `EC-07`** gestiona las posiciones que incumplen el umbral de garantía y las pérdidas que correspondan.
-- **EC-08** registra la comisión retenida al desembolsar.
+- **EC-08** recibe la parte de la comisión que queda tras dotar la reserva de EC-04.
 - El **administrador** gestiona la habilitación de activos y puede pausar o reanudar aperturas. El oráculo publica los precios simulados. El guardián puede pausar aperturas. Esta función no le permite apropiarse de los fondos o garantías de los usuarios ni alterar arbitrariamente sus deudas.
 
 ## Variables y Estado Contable
 
-Cada apertura crea un ID único de préstamo que nunca se reutiliza. Se asocian a él el prestatario, el estado, el principal, el MockETH bloqueado, las condiciones del plan y el instante inicial. Cada cuenta puede consultar el ID activo. Un préstamo cerrado sigue identificándose por su ID histórico.
+Cada apertura crea un ID único de préstamo que nunca se reutiliza. Se asocian a él el prestatario, el estado, el principal, el MockETH bloqueado, la comisión y la tasa anual y el instante inicial. Cada cuenta puede consultar el ID activo. Un préstamo cerrado sigue identificándose por su ID histórico.
 
-El principal bruto solicitado P es la deuda inicial. El fondo entrega P de su caja. El prestatario recibe P menos la comisión y EC-08 recibe la comisión.
+El principal bruto P es la deuda inicial. El fondo entrega P de su caja. El prestatario recibe P menos la comisión F. La reserva aumenta en `floor(F × 2000 / 10000)` y EC-08 recibe el resto. Se redondea por operación, después de calcular F.
+
+La admisión comprueba caja y precio vigente, mercado habilitado, aperturas sin pausa, menos de 100 posiciones, cola vacía y deterioro bruto cero. El máximo individual son 100 000 MockUSD y el agregado de principal es 1 000 000. Con A de principal vivo antes de abrir, `U = ceil(10000 × (A + P) / (caja + A))`. Se excluyen intereses, reserva e ingresos. Por encima de 9 000 pb se rechaza. Estos límites se aplican al conceder, sin exigir que la utilización se mantenga tras un reembolso.
+
+La tasa es 800 pb hasta 6 000 pb de utilización y `800 + floor((U − 6000) / 5)` después. `quoteRate(P)` simula la admisión del mercado sin comprobar la cuenta ni su garantía. `openLoanBounded` impone además la tasa máxima del prestatario. `openLoan` acepta hasta 1 400 pb. Ambas entradas vuelven a comprobar las condiciones en ejecución.
 
 La garantía bloqueada para un préstamo debe distinguirse del saldo disponible del prestatario, de las garantías de otras cuentas, del patrimonio del fondo y de los ingresos del protocolo. No puede utilizarse como saldo disponible mientras permanezca comprometida.
 
@@ -56,7 +60,7 @@ Con tasa de apertura f en puntos básicos, la comisión es `floor(P × f / 10 00
 
 Se resta la garantía C del disponible individual y total en MockETH y se suma al bloqueo de ese préstamo.
 
-La garantía se fija al abrir. La v0.1.0 permite devolver deuda durante la vida del préstamo y liberar o adjudicar la garantía al cierre.
+La garantía se fija al abrir. La v0.2.0 permite devolver deuda durante la vida del préstamo y liberar o adjudicar la garantía al cierre.
 
 ### Desembolso y Liquidez del Fondo
 
@@ -85,7 +89,7 @@ Una cuenta puede volver a abrir tras confirmarse el cierre por devolución total
 - El precio cumple las comprobaciones de signo y antigüedad del mercado.
 - Con C en unidades mínimas de MockETH, se acepta `P × 10¹⁸ × 10 000 ≤ C × p × 6 000`. Comparar productos antes de dividir. La igualdad es válida.
 - El fondo debe disponer de liquidez suficiente para cubrir la salida total que le corresponda en la apertura. La liquidez comprometida o las reservas ajenas no completan el importe faltante.
-- La tasa de interés y la comisión de apertura deben poder determinarse con las condiciones válidas del plan vigente y quedar fijadas para el préstamo. Si no puede resolverse una configuración válida, se rechaza la apertura.
+- Al abrir se fijan el interés según utilización y la comisión según plan. Si no puede resolverse la configuración o se supera la tasa máxima solicitada, se rechaza la apertura.
 - Los importes, las conversiones, los límites y los estados resultantes deben poder representarse sin desbordamientos, subdesbordamientos ni truncamientos silenciosos.
 - Si falla una validación, el bloqueo, el desembolso, el cobro de una comisión exigible en la apertura o una actualización necesaria, la apertura debe revertirse por completo, sin garantía bloqueada, deuda, desembolso o ingreso definitivos parciales de ese intento.
 
@@ -99,7 +103,7 @@ Una cuenta puede volver a abrir tras confirmarse el cierre por devolución total
 
 ### Restricciones del MVP
 
-La garantía se toma del disponible propio y el neto se acredita internamente. La [configuración de referencia](../economic.md) fija las tarifas, la tasa anual y el límite de apertura. La comisión se cobra inmediatamente. El interés inicial es cero y el devengo comienza en el instante de apertura. Los estados persistentes son activo, cerrado por devolución y cerrado por liquidación.
+La garantía se toma del disponible propio y el neto se acredita internamente. La [configuración de referencia](../economic.md) fija las tarifas, la curva de tasas y el límite de apertura. La comisión se cobra inmediatamente. El interés inicial es cero y el devengo comienza en el instante de apertura. Los estados persistentes son activo, cerrado por devolución y cerrado por liquidación.
 
 ## Invariantes y Propiedades
 
@@ -183,10 +187,10 @@ D_{\mathrm{inicial}}(p)=P_{\mathrm{bruto}}(p)=A_{\text{salidaFondo}}(p)
 - $P_{\text{apertura}}$: conjunto de préstamos abiertos correctamente.
 - $D_{\mathrm{inicial}}(p)$ y $P_{\mathrm{bruto}}(p)$: deuda registrada al abrir y principal solicitado en unidades mínimas de MockUSD.
 - $A_{\text{salidaFondo}}(p)$: importe efectivamente cargado a la liquidez del fondo por la apertura $p$.
-- $D_p$: destinos de esa salida en el mismo activo, incluido el prestatario y, si corresponde, el protocolo.
+- $D_p$ incluye al prestatario, la reserva y los ingresos del protocolo.
 - $A_{\text{recibido}}(p,d)$: importe efectivamente acreditado al destino $d$ procedente de esa salida.
 
-La deuda inicial coincide con la salida del fondo. El disponible del prestatario aumenta por el neto y el retenido de EC-08 por la diferencia.
+La deuda inicial coincide con la salida del fondo. La suma del disponible neto, la dotación de reserva y el aumento del retenido de EC-08 iguala el bruto.
 
 ### Invariante `INV-05` - Unicidad de Préstamos
 
@@ -314,7 +318,7 @@ A_{\text{salidaFondo}}(p)\leq L_{\text{disponible}}^{\text{antes}}(p)
 
 En `EC-05`, la tasa de interés y la comisión de apertura fijadas al abrir un préstamo no se modifican retroactivamente por cambios posteriores de plan o de su configuración.
 
-Para cada apertura completada, la tasa y la condición de comisión fijadas deben corresponder al plan vigente y a la configuración aplicable en ese instante. Para cada préstamo existente y cada cambio posterior de plan, esos valores permanecen inalterados por ese cambio.
+Al abrir se comprueban la comisión del plan vigente y la tasa aplicable por utilización. Los cambios posteriores de plan, utilización o precio conservan ambas condiciones.
 
 ```math
 \forall p \in P_{\text{apertura}}:\quad
@@ -333,7 +337,7 @@ H_{\text{fijadas}}(p)=H_{\text{aplicables}}(u_p,\tau_p)
 - $u_p$ y $\tau_p$: cuenta prestataria e instante de apertura del préstamo $p$.
 - $C_p$: cambios posteriores de plan o de configuración considerados para el prestatario del préstamo $p$.
 - $H_{\text{fijadas}}(p)$: condiciones fijadas al abrir el préstamo, incluida la tasa de interés y la comisión de apertura.
-- $H_{\text{aplicables}}(u_p,\tau_p)$: esas mismas condiciones conforme al plan vigente y la configuración aplicable al abrir el préstamo.
+- $H_{\text{aplicables}}(u_p,\tau_p)$: esas mismas condiciones conforme al plan vigente, la utilización posterior al desembolso y la configuración aplicable al abrir el préstamo.
 - $\Delta H_{\text{fijadas}}(p,c)=0$: indica que el cambio $c$ no modifica esos valores.
 
 Esta propiedad no impide la evolución del principal pendiente o del interés devengado conforme a `EC-06`.
@@ -388,7 +392,7 @@ Los casos se evalúan con las direcciones y parámetros del mercado de referenci
 | `CL-16` | La garantía registrada supera el respaldo realmente custodiado o comparte indebidamente activos con otra reserva. | Se identifica un estado inconsistente respecto de la garantía. No se presupone un mecanismo de reparación ni que cada operación detecte cualquier inconsistencia previa. | `INV-02` |
 | `CL-17` | El prestatario intenta retirar del saldo disponible una garantía que sigue comprometida. | La cantidad comprometida no está disponible para la retirada. La posible liberación requiere cumplir las reglas y autorización aplicables. | `INV-06` |
 | `CL-18` | Se solicita liberar parte de la garantía durante la vida del préstamo. | Se rechaza. La garantía permanece vinculada al préstamo activo. | `INV-06`, `INV-08`, `INV-12` |
-| `CL-19` | Se solicita añadir garantía a una posición que ya supera un límite tras una caída de precio. | La v0.1.0 excluye los aumentos de garantía sobre una posición abierta. El prestatario sí puede reducir deuda mediante EC-06. | `INV-02`, `INV-08`, `INV-09` |
+| `CL-19` | Se solicita añadir garantía a una posición que ya supera un límite tras una caída de precio. | La v0.2.0 excluye los aumentos de garantía sobre una posición abierta. El prestatario sí puede reducir deuda mediante EC-06. | `INV-02`, `INV-08`, `INV-09` |
 | `CL-20` | La deuda se salda y queda garantía bloqueada. | El cierre por devolución acredita toda la garantía al disponible del prestatario en la misma transacción. | `INV-06` |
 | `CL-21` | Una operación de un prestatario ocurre mientras otro tiene deuda y garantía. | La operación no modifica la deuda ni la garantía del otro prestatario por ese hecho, aunque ambos compartan mercado o token. | `INV-02`, `INV-09` |
 
@@ -414,7 +418,7 @@ Los casos se evalúan con las direcciones y parámetros del mercado de referenci
 
 | ID | Caso | Resultado esperado | Referencia |
 |---|---|---|---|
-| `CL-35` | El fondo tiene liquidez exactamente igual a la salida total de la apertura. | Supera la comprobación de liquidez si se cumplen las demás condiciones; la salida incluye las cantidades que deban salir del fondo por esa operación. | `INV-04`, `INV-10` |
+| `CL-35` | La caja iguala el principal solicitado. | La caja cubre el importe pero la utilización alcanzaría el 100 %. Se rechaza la apertura completa. | `INV-04`, `INV-10` |
 | `CL-36` | La salida total requerida supera la liquidez disponible en una unidad mínima o más. | Se rechaza la apertura completa sin utilizar capital comprometido ni reservas ajenas para completar la diferencia. | `INV-10`, `INV-12` |
 | `CL-37` | El patrimonio del fondo es positivo, pero su liquidez disponible es cero o insuficiente. | No se completa una salida superior a la liquidez disponible; no se confunde patrimonio con efectivo disponible. | `INV-10`, `INV-12` |
 | `CL-38` | Se acredita internamente el desembolso neto. | Aumentan el disponible individual y el total de MockUSD por el neto. La caja disminuye por el bruto y la diferencia es ingreso EC-08. | `INV-04`, `INV-09` |
@@ -430,7 +434,7 @@ Los casos se evalúan con las direcciones y parámetros del mercado de referenci
 
 | ID | Caso | Resultado esperado | Referencia |
 |---|---|---|---|
-| `CL-46` | El plan cambia o caduca entre la solicitud y la ejecución de la apertura. | Se determinan y fijan las condiciones del plan vigente al ejecutar la apertura. Si no se resuelve una configuración válida, se rechaza sin efectos definitivos. | `INV-11`, `INV-12` |
+| `CL-46` | El plan cambia o caduca entre la solicitud y la ejecución de la apertura. | Se determinan y fijan la comisión del plan vigente y la tasa de la curva al ejecutar la apertura. Si no se resuelve una configuración válida, se rechaza sin efectos definitivos. | `INV-11`, `INV-12` |
 | `CL-47` | El plan o su configuración cambia después de abrir el préstamo. | La tasa de interés y la comisión de apertura fijadas para ese préstamo no cambian retroactivamente por ese hecho. | `INV-11` |
 | `CL-48` | El préstamo evoluciona mediante devolución o devengo de interés. | Se aplican las reglas de `EC-06`; la evolución del principal pendiente o del interés devengado no modifica por sí sola la tasa fijada en la apertura. | `INV-11` |
 | `CL-49` | Falla una validación antes del bloqueo de garantía. | El estado de deuda, garantía, liquidez, ingresos y registros queda como antes del intento. | `INV-12` |

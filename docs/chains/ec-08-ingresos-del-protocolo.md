@@ -6,7 +6,7 @@ La cadena económica `EC-08` gestiona la contabilización y retirada de los ingr
 
 EC-08 registra y permite retirar los ingresos que pertenecen al protocolo y ya se han cobrado, preservando las demás partidas de la custodia.
 
-Los orígenes habilitados son retirada de usuario, pago, suscripción y apertura de préstamo.
+Los orígenes habilitados son retirada de usuario, pago, suscripción y apertura de préstamo neta de su dotación a reserva.
 
 > Tokens permitidos: [tokens](../tokens.md)
 
@@ -27,7 +27,7 @@ El saldo retenido por token agrupa los cobros atribuidos al protocolo que la tes
 
 La información de cada ingreso debe permitir identificar su cadena y operación de origen, el token, el importe efectivamente cobrado y su atribución al protocolo. Cada retirada debe poder relacionarse con el token, el importe, la autorización y el destino correspondientes.
 
-El evento económico de cada retirada de usuario, pago, suscripción o apertura identifica el token y el importe que se atribuye a ingresos. Ese campo es el registro canónico del cobro. El evento de retirada de tesorería identifica la salida. El índice y el hash del recibo permiten distinguir dos operaciones iguales sin duplicar su importe al reconstruir el historial.
+Los eventos de retirada de usuario, pago y suscripción identifican token e ingreso. En apertura, se resta `ReserveAccrued.amount` de `LoanOpened.fee` para el mismo préstamo y transacción. Solo la diferencia pertenece a tesorería. `ReserveFunded`, `Recapitalized` y `LossSettled` no generan ingresos. El evento de retirada de tesorería identifica la salida. El índice y el hash del recibo permiten distinguir cobros idénticos.
 
 Solo los importes cobrados y atribuidos por las cadenas de origen aumentan el saldo retenido. En el MVP no hay ajustes manuales.
 
@@ -47,11 +47,11 @@ Si la operación de origen falla o se revierte, no queda un ingreso definitivo p
 
 ### Custodia y Disponibilidad de Ingresos
 
-La custodia debe respaldar simultáneamente los disponibles, las garantías, la caja del fondo y los ingresos. Los excedentes directos conservan su clasificación separada.
+La custodia debe respaldar simultáneamente los disponibles, las garantías, la caja del fondo, la reserva de pérdidas y los ingresos. Los excedentes directos conservan su clasificación separada.
 
 Para los ingresos retenidos en el contrato de cuentas, la retirada debe coordinarse con `EC-01`: el saldo real del contrato y los ingresos retenidos disminuyen por la misma cantidad, sin modificar los saldos disponibles de los usuarios ni las reservas de terceros.
 
-Hay un saldo retenido por token en la custodia común. La v0.1.0 excluye traslados y migraciones entre custodias.
+Hay un saldo retenido por token en la custodia común. La v0.2.0 excluye traslados y migraciones entre custodias.
 
 ### Retirada de Ingresos
 
@@ -65,7 +65,7 @@ La tesorería puede retirar cualquier cantidad positiva hasta el saldo retenido 
 
 Las transferencias directas quedan como excedentes sin atribuir. Ninguna retirada de tesorería puede consumir ese excedente.
 
-La v0.1.0 excluye reembolsos, correcciones manuales y migraciones de ingresos.
+La v0.2.0 excluye reembolsos, correcciones manuales y migraciones de ingresos.
 
 ## Validaciones y Restricciones
 
@@ -91,7 +91,7 @@ La v0.1.0 excluye reembolsos, correcciones manuales y migraciones de ingresos.
 
 La tesorería es fija durante la vida de la instancia. Los retiros de MockUSD y MockETH se comprueban por separado. El origen registra cada cobro confirmado una vez e identifica operación, cuenta, token e importe. Cada retirada identifica su token, importe y destino.
 
-Mientras existan saldos disponibles, garantías, ingresos retenidos u otras reservas contabilizadas pendientes para un token, `EC-01` establece que no puede desautorizarse en `v0.1.0`. Cualquier cambio de configuración debe respetar esa restricción.
+Mientras existan saldos disponibles, garantías, ingresos retenidos u otras reservas contabilizadas pendientes para un token, `EC-01` establece que no puede desautorizarse en `v0.2.0`. Cualquier cambio de configuración debe respetar esa restricción.
 
 El saldo retenido parte de cero y cambia exclusivamente por cobro o retirada.
 
@@ -360,7 +360,7 @@ Los importes se expresan en unidades mínimas del token correspondiente.
 | `CL-18` | Se cobran ingresos en tokens con decimales diferentes. | Se mantienen históricos y saldos separados en las unidades de cada token; no se suman ni convierten sin una regla definida. | `INV-02`, `INV-05` |
 | `CL-19` | Se retira una parte de los ingresos retenidos. | El saldo retenido disminuye por la retirada efectiva; el histórico bruto de cobros anteriores no se borra por ese hecho. | `INV-05`, `INV-07` |
 | `CL-20` | Se retira todo el saldo retenido. | El saldo retenido afectado queda a cero y el histórico de cobros permanece identificable. La operación debe cumplir también autorización y respaldo. | `INV-05`–`INV-07`, `INV-09` |
-| `CL-21` | Se solicita reembolsar o ajustar un ingreso ya cobrado. | La interfaz de v0.1.0 excluye ajustes y reembolsos. El saldo no cambia. | `INV-03`, `INV-05` |
+| `CL-21` | Se solicita reembolsar o ajustar un ingreso ya cobrado. | La interfaz de v0.2.0 excluye ajustes y reembolsos. El saldo no cambia. | `INV-03`, `INV-05` |
 | `CL-22` | Se solicita corregir o reembolsar un ingreso que ya fue retirado. | Se rechaza. No existe un cargo compensatorio sobre fondos del fondo o de los usuarios. | `INV-03`–`INV-05` |
 | `CL-23` | Se intenta migrar ingresos a otra custodia. | El MVP mantiene una sola custodia. No existe una operación de migración. | `INV-04`, `INV-05`, `INV-07` |
 | `CL-24` | El saldo retenido o histórico alcanzaría o excedería el máximo representable al registrar un cobro. | Si el resultado exacto cabe y se cumplen las demás condiciones, puede registrarse; si no cabe, la operación afectada se revierte sin truncamiento ni desbordamiento. | `INV-02`, `INV-05`, `INV-10` |
@@ -378,7 +378,7 @@ Los importes se expresan en unidades mínimas del token correspondiente.
 | `CL-31` | El respaldo disponible para ingresos queda una unidad mínima por debajo del saldo retenido. | Se identifica un estado de respaldo insuficiente. No se presume que las reservas ajenas cubran el déficit ni que exista un mecanismo de reparación. | `INV-03`, `INV-04` |
 | `CL-32` | El mismo saldo físico se atribuye como respaldo de ingresos en dos ámbitos o contratos. | Solo vale el balance de la custodia común. Duplicarlo al conciliar incumple el respaldo por token. | `INV-03`, `INV-04` |
 | `CL-33` | Existen ingresos registrados en un contrato y la retirada se solicita desde otro. | Se rechaza. Solo la custodia común puede transferir sus ingresos retenidos. | `INV-04`, `INV-06`, `INV-07` |
-| `CL-34` | Se pretende desautorizar un token con ingresos retenidos u otras reservas contabilizadas pendientes. | Se rechaza la desautorización conforme a la restricción de `EC-01` para `v0.1.0`; los saldos y obligaciones continúan registrados. | Validaciones, `INV-04` |
+| `CL-34` | Se pretende desautorizar un token con ingresos retenidos u otras reservas contabilizadas pendientes. | Se rechaza la desautorización conforme a la restricción de `EC-01` para `v0.2.0`; los saldos y obligaciones continúan registrados. | Validaciones, `INV-04` |
 | `CL-35` | El fondo de liquidez recibe rendimiento que no está atribuido al protocolo. | Ese rendimiento permanece en la partida que corresponda al fondo; no aumenta automáticamente los ingresos retenidos del protocolo. | `INV-01`, `INV-03` |
 
 ### Autorización y Retirada de Ingresos

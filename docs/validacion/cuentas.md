@@ -19,7 +19,7 @@ La huella de estado usada al rechazar operaciones incluye el físico y las autor
 
 | Identificador | Tipo | Prueba | Aserción o límite |
 | --- | --- | --- | --- |
-| INV-01 | Ejecución | `invariant_CustodyPositionsAndEquityMatchIndependentModel` | El modelo concilia por token disponibles, garantía, caja, ingresos y excedente conocido contra el balance físico tras cada paso. |
+| INV-01 | Ejecución | `invariant_CustodyPositionsAndEquityMatchIndependentModel` | El modelo concilia por token disponibles, garantía, caja, reserva, ingresos y excedente conocido contra el balance físico tras cada paso. |
 | INV-02 | Ejecución | `testRepeatedDepositsAndDonationsStaySeparatedByWalletAndToken`, `invariant_CustodyPositionsAndEquityMatchIndependentModel` | Se suman los disponibles individuales del mismo token y se comparan con el total expuesto. |
 | INV-03 | Ejecución | `testZeroThenExactAllowanceAndWalletForEachAsset`, `testInexactDepositRejectsZeroLessOrMoreWithoutChangingAllowanceOrBalances` | En igualdad se cargan cartera y autorización y se acredita el delta exacto. Una diferencia revierte el movimiento. |
 | INV-04 | Ejecución | `testSplitWithdrawalsAndExpiryUseEachOperationsFloor`, `testFuzzWithdrawEntireBalance` | El bruto se descompone en neto pagado y comisión retenida. Se comparan físico del usuario y de la custodia. |
@@ -158,7 +158,7 @@ La huella de estado usada al rechazar operaciones incluye el físico y las autor
 | CL-49 | Ausencia ABI | `testUnsupportedPaymentEntrypointsRevertWithNoLedgerEffects` | La interfaz carece de modo parcial y de resultados por instrucción. |
 | CL-50 | Ausencia ABI | `testUnsupportedPaymentEntrypointsRevertWithNoLedgerEffects` | Un lote fallido completo queda excluido antes de ejecutar movimientos. |
 | CL-51 | Ausencia ABI | `testUnsupportedPaymentEntrypointsRevertWithNoLedgerEffects` | No se puede solicitar una comisión de lote. Sí se comprueba la comisión por pago individual. |
-| CL-52 | Ausencia ABI | `testUnsupportedPaymentEntrypointsRevertWithNoLedgerEffects` | La suma de importes de un lote no se calcula en v0.1.0. |
+| CL-52 | Ausencia ABI | `testUnsupportedPaymentEntrypointsRevertWithNoLedgerEffects` | La suma de importes de un lote no se calcula en v0.2.0. |
 | CL-53 | Ausencia ABI | `testUnsupportedPaymentEntrypointsRevertWithNoLedgerEffects` | No se alcanza un segundo elemento de lote. El rechazo del selector deja el estado anterior. |
 
 ## EC-03
@@ -219,7 +219,7 @@ La huella de estado usada al rechazar operaciones incluye el físico y las autor
 | CL-38 | Ausencia ABI | `testNoAlternativeFundingPlanParametersOrCancellation` | La baja anticipada carece de entrada. La solicitud representativa deja saldo y periodo iguales. |
 | CL-39 | Ausencia ABI | `testNoAlternativeFundingPlanParametersOrCancellation` | El reembolso de suscripción y las modalidades de prorrateo quedan fuera de la superficie pública. |
 | CL-40 | Preparado | `testExactExpiryRenewalAndCheckedLimitOfPeriodAndFee` | El reloj preparado a menos de 30 días del máximo provoca desbordamiento del fin del periodo. No queda ningún efecto. |
-| CL-41 | Ejecución | `test_PaidTermsSurviveExpiryAndManualRenewals` | El préstamo abierto al 5 % y 50 pb conserva esas condiciones al renovar y caducar. |
+| CL-41 | Ejecución | `test_PaidTermsSurviveExpiryAndManualRenewals` | El préstamo abierto al 8 % y 50 pb conserva esas condiciones al renovar y caducar. |
 | CL-42 | Ejecución | `test_PaidTermsSurviveExpiryAndManualRenewals` | Una compra anterior a la apertura da neto y deuda coherentes con el plan pagado. |
 | CL-43 | Ejecución | `testExpiryBoundaryIndependentHistoriesAndIdentifiableRenewals` | Las dos renovaciones del proveedor no cambian la fecha del prestatario. |
 | CL-44 | Ejecución | `testExpiryBoundaryIndependentHistoriesAndIdentifiableRenewals` | En el mismo bloque el proveedor renovado conserva su plan y el prestatario aparece caducado. |
@@ -251,9 +251,9 @@ La huella de estado usada al rechazar operaciones incluye el físico y las autor
 | CL-01 | Ejecución | `testConfirmedOriginLogsReconcileGrossHistoryWithPartialThenFullWithdrawal` | El evento de retirada de usuario identifica el bruto, el neto y la comisión en ETH. Se reconcilia el cobro con el retenido. |
 | CL-02 | Ejecución | `testPaymentMovesOnlyTheGrossAndAttributesItsFeeOnce`, `testConfirmedOriginLogsReconcileGrossHistoryWithPartialThenFullWithdrawal` | El cobro en USD procede del pago interno y conserva el balance ERC-20. |
 | CL-03 | Ejecución | `testConfirmedOriginLogsReconcileGrossHistoryWithPartialThenFullWithdrawal` | El evento de compra da la cuota positiva en USD, acumulada una sola vez. |
-| CL-04 | Ejecución | `test_OpeningIsAtomicAndOnlyOneLoanCanRemainActivePerBorrower`, `testActiveLoanAndPoolReturnStaySeparateFromRevenueWithdrawals` | Una apertura fallida conserva el estado; la válida genera comisión de 10 y las posteriores consultas de deuda no la aumentan. |
+| CL-04 | Ejecución | `test_OpeningIsAtomicAndOnlyOneLoanCanRemainActivePerBorrower`, `testActiveLoanAndPoolReturnStaySeparateFromRevenueWithdrawals` | Una apertura fallida conserva el estado; la válida reparte la comisión de 10 entre 8 de ingresos y 2 de reserva. Las consultas de deuda no alteran el reparto. |
 | CL-05 | Ejecución | `test_LiquidationReturnsSurplusToBorrower`, `testActiveLoanAndPoolReturnStaySeparateFromRevenueWithdrawals` | La prima se entrega al liquidador y el interés vuelve al fondo. El retenido en esos escenarios cambia solo por la apertura. |
-| CL-06 | Ejecución | `testActiveLoanAndPoolReturnStaySeparateFromRevenueWithdrawals` | Tras un año devengan 80 de interés mientras los ingresos reconocidos siguen en 10. |
+| CL-06 | Ejecución | `testActiveLoanAndPoolReturnStaySeparateFromRevenueWithdrawals` | Tras un año devengan 80 de interés mientras los ingresos reconocidos siguen en 8 y la reserva en 2. |
 | CL-07 | Ejecución | `testConfirmedOriginLogsReconcileGrossHistoryWithPartialThenFullWithdrawal` | El pago de una unidad genera comisión cero tanto en el evento como en el acumulado. |
 | CL-08 | Ejecución | `testEqualPaymentsHaveDistinctEventsAndIsolateThirdPartyAndSurplus`, `testConfirmedOriginLogsReconcileGrossHistoryWithPartialThenFullWithdrawal` | Cada pago bruto de 501 registra una unidad mínima de ingreso. |
 | CL-09 | Ejecución | `testPaymentMovesOnlyTheGrossAndAttributesItsFeeOnce` | Se separan neto del destinatario y comisión de tesorería. El retenido sólo crece por la parte del protocolo. |
@@ -274,7 +274,7 @@ La huella de estado usada al rechazar operaciones incluye el físico y las autor
 | CL-24 | Preparado | `testPostDebitOverflowRevertsBothRecipientCreditAndRevenueRecognition`, `testExactExpiryRenewalAndCheckedLimitOfPeriodAndFee` | El límite se ejerce sobre el retenido almacenado. Los eventos individuales no tienen un acumulador histórico Solidity con límite global. |
 | CL-25 | Preparado | `testPreparedRetainedDisagreesWithRecordedOriginAndCannotCreateBacking` | El histórico de un evento de cuota se contrasta con un retenido preparado una unidad mayor. La divergencia y el déficit son observables. |
 | CL-26 | Ejecución | `testUnsupportedRevenueAndRetainedOnlyTokenCannotBeDisabled` | La custodia puede mantener 10 MockUSD de usuario y cero ingresos retirables. |
-| CL-27 | Ejecución | `testActiveLoanAndPoolReturnStaySeparateFromRevenueWithdrawals`, `invariant_CustodyPositionsAndEquityMatchIndependentModel` | Se contrasta la conservación de otras partidas cuando se retira la comisión de apertura con un préstamo y participaciones vivos. |
+| CL-27 | Ejecución | `testActiveLoanAndPoolReturnStaySeparateFromRevenueWithdrawals`, `invariant_CustodyPositionsAndEquityMatchIndependentModel` | Se contrasta la conservación de otras partidas cuando se retira el ingreso neto de apertura con un préstamo y participaciones vivos. |
 | CL-28 | Ejecución | `testSurplusNeitherCreatesRevenueNorPreventsDisablingVacantAsset` | La transferencia directa aumenta el físico pero no permite una retirada de ingresos. |
 | CL-29 | Ejecución | `testRepeatedDepositsAndDonationsStaySeparatedByWalletAndToken` | Las donaciones se mantienen como excedente y el cobro de una unidad se atribuye solo a la retirada válida. |
 | CL-30 | Ejecución | `testUnsupportedRevenueAndRetainedOnlyTokenCannotBeDisabled` | Con custodia igual al total de ingresos y disponible cero, se puede retirar todo hacia el destino fijo. |

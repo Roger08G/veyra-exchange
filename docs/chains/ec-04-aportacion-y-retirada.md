@@ -19,7 +19,7 @@ En esta cadena intervienen los siguientes actores:
 - El **contrato de cuentas** carga o abona el disponible de MockUSD del proveedor.
 - La cadena de **préstamos y garantías `EC-05`** utiliza liquidez del fondo para los préstamos conforme a sus propias reglas.
 - **EC-06** mantiene principal e intereses. Todo el interés pertenece al fondo y se reconoce al devengarse en unidades enteras.
-- La cadena de **liquidaciones y pérdidas `EC-07`** gestiona liquidaciones y pérdidas; la deuda incobrable reduce el patrimonio del fondo según el alcance del MVP.
+- La cadena de **liquidaciones y pérdidas `EC-07`** liquida posiciones. EC-04 descuenta ya el deterioro sin cobertura al valorar las participaciones.
 - El **administrador** configura los parámetros autorizados del fondo. Esta función no le permite apropiarse de las participaciones o saldos de los usuarios ni modificarlos arbitrariamente.
 
 ## Variables y Estado Contable
@@ -28,7 +28,11 @@ El fondo mantiene la información necesaria para identificar su patrimonio, la l
 
 Cada proveedor tiene participaciones internas con 6 decimales. El suministro es la suma de las participaciones individuales.
 
-En el instante t, el patrimonio H es la caja libre de MockUSD más la suma de principal e interés entero pendiente de cada préstamo activo a t. El riesgo se reconoce como pérdida en el cierre de EC-07. El interés pendiente se valora antes de cualquier emisión o reembolso, incluso si nadie ha ejecutado una devolución. Se proyecta cada préstamo al mismo instante con el resto fraccionario de EC-06, se toma su interés entero y después se suman los créditos. Dos fracciones de préstamos distintos nunca forman una unidad adicional de patrimonio.
+En el instante t se proyecta cada posición por separado con el resto de EC-06. Su deuda D incluye principal e interés entero. Dos restos de préstamos distintos nunca forman una unidad de patrimonio. Para cada posición se calcula la recuperación R de EC-07 al último precio publicado. La suma de D − R es el deterioro bruto B. La cobertura se limita una sola vez a la reserva disponible V.
+
+`H = caja + suma(D) − B + min(B, V)`
+
+`riskSnapshot` devuelve principal, deuda, B, cobertura y H. Las lecturas conservan la última referencia aunque haya caducado. Con posiciones activas se requiere precio vigente al aportar, reembolsar, pedir turno y procesarlo. La pérdida marcada puede revertirse al actualizar precio o devolver deuda. La reserva sin aplicar queda fuera del valor de las participaciones.
 
 **Reglas contables:** Una aportación completada incorpora al fondo el capital efectivamente aportado y asigna al proveedor las participaciones calculadas conforme a la regla vigente.
 
@@ -58,11 +62,13 @@ Al ejecutar se reducen el saldo individual de participaciones y el suministro, s
 
 El reembolso se acredita al disponible de MockUSD del proveedor. El retiro externo posterior pertenece a EC-01.
 
-El importe es la parte entera de `participaciones retiradas × patrimonio / suministro`. Se exige resultado positivo y caja suficiente. Un intento sin caja revierte completo.
+El reembolso directo exige resultado positivo, caja suficiente y cola vacía. El proveedor puede llamar a `requestRedemption` si su importe supera la caja o si ya hay cola. Una solicitud positiva por cuenta, en participaciones propias. No se fija su valor ni se queman al pedir turno. Mientras haya cola se bloquean todas las salidas directas y las aperturas.
+
+El titular puede cancelar incluso con precio caducado. Cualquier cuenta puede ejecutar `processRedemption` sobre la primera solicitud. Se valora de nuevo y se abona al titular el importe entero o se revierte sin alterar el turno por falta de caja. Si redondea a cero se cancela sin quemar. No hay pago parcial, plazo garantizado ni proceso automático. `redemptionQueue` y `redemptionRequest` permiten recorrer la cola en un mismo bloque.
 
 ### Rendimiento y Pérdidas del Fondo
 
-Un cobro de principal o interés pendiente sustituye un derecho de cobro por caja. La pérdida neta reconocida al liquidar reduce el patrimonio y el valor de cada participación.
+Un cobro sustituye un crédito por caja y puede recuperar deterioro. Al liquidar se aplica primero la reserva y el resto de la pérdida ya estaba reflejado en H. `fundReserve` toma MockUSD del disponible propio para dotar la reserva. `recapitalize` ingresa en caja hasta la pérdida realizada pendiente (`uncoveredLoss`) si hay participaciones vivas. Son aportaciones voluntarias irreversibles sin emisión de participaciones. La segunda beneficia a los tenedores actuales. No hay derecho individual de restitución. El contador baja al reponer fondos y se reinicia al quemar la última participación.
 
 Los intereses, las devoluciones y las pérdidas se originan y gestionan en sus respectivas cadenas. `EC-04` necesita sus resultados contables para valorar las participaciones, sin ejecutar por sí misma la devolución o liquidación de préstamos.
 
@@ -89,7 +95,7 @@ Los intereses, las devoluciones y las pérdidas se originan y gestionan en sus r
 
 ### Restricciones del MVP
 
-Las aportaciones y reembolsos son internos, completos y sin comisión. Las participaciones se contabilizan por proveedor y no se transfieren. Un excedente directo queda excluido del patrimonio. Si una pérdida total deja participaciones vivas y patrimonio cero, valen cero y cesan las aportaciones y los reembolsos en esa instancia. Una nueva simulación comienza con un despliegue limpio.
+Las aportaciones y reembolsos son internos, completos y sin comisión. Las participaciones se contabilizan por proveedor y no se transfieren. Un excedente directo queda excluido del patrimonio. Con participaciones vivas y H cero se suspenden aportaciones ordinarias y reembolsos hasta recuperar valor. Solo cabe reponer pérdidas realizadas pendientes o recuperar créditos. Sin vía de recuperación, se conserva la instancia para conciliación y se inicia otra desde cero.
 
 ## Invariantes y Propiedades
 
@@ -174,7 +180,7 @@ V_{\text{teorico}}=\frac{H_{\text{neto}}}{S_{\text{total}}}
 
 **Leyenda:**
 
-- $H_{\text{neto}}$: caja más principal e interés entero pendiente de los préstamos activos.
+- $H_{\text{neto}}$ es la caja más la deuda proyectada menos el deterioro sin cobertura.
 - $S_{\text{total}}$: total de participaciones existentes en el instante de valoración.
 - $V_{\text{teorico}}$: valor teórico proporcional de una participación antes de redondeos o ajustes definidos.
 
@@ -247,7 +253,7 @@ v\ne u_o \implies \Delta S(v,o)=0
 
 - $O$: conjunto de aportaciones y retiradas completadas correctamente.
 - $U$: conjunto de proveedores del fondo.
-- $u_o$: proveedor que realiza la operación $o$.
+- $u_o$ es el titular de las participaciones que se emiten o queman, incluso si un tercero procesa la cola.
 - $v$: otro proveedor cuyas participaciones se comprueban.
 - $\Delta S(v,o)$: variación de las participaciones registradas de $v$ atribuible a la operación $o$.
 
@@ -255,7 +261,7 @@ El número de participaciones ajenas se conserva. El redondeo deja en el fondo e
 
 ### Invariante `INV-07` - Contabilización de Rendimientos
 
-El fondo reconoce el interés entero al devengarse. El cobro lo transforma en caja.
+El fondo reconoce el interés entero al devengarse, sujeto al ajuste por deterioro. El cobro lo transforma en caja.
 
 Para cada cobro de intereses reconocido, la variación de patrimonio atribuible al evento debe ser igual al efecto neto que corresponda al fondo, considerando cualquier importe previamente reconocido y sin contar dos veces el mismo rendimiento.
 
@@ -268,13 +274,13 @@ Para cada cobro de intereses reconocido, la variación de patrimonio atribuible 
 
 - $I$: conjunto de eventos de cobro de intereses cuyos efectos se reconocen en el fondo.
 - $\Delta H_{\text{neto}}(i)$: variación del patrimonio neto atribuible exclusivamente al evento $i$.
-- $E_{\text{interesFondo}}(i)$: efecto patrimonial adicional al cobrar un interés ya reconocido, igual a cero al mismo instante.
+- $E_{\text{interesFondo}}(i)$ es la recuperación del deterioro neto imputable a ese cobro, cero si el crédito ya se valoraba íntegro.
 
-Al comparar el estado antes y después del cobro al mismo instante, el interés ya está incluido en H y su cobro tiene efecto patrimonial neto cero.
+El interés ya devengado no se suma de nuevo. Cobrar una posición deteriorada puede restaurar parte del valor previamente descontado.
 
 ### Invariante `INV-08` - Distribución de Pérdidas
 
-En `EC-04`, las pérdidas reconocidas que correspondan al fondo deben reducir su patrimonio neto y reflejarse en la valoración de las participaciones. La deuda incobrable reduce el patrimonio del fondo conforme al alcance del MVP.
+En `EC-04` todo deterioro adicional sin cobertura reduce el patrimonio y el valor por participación al valorar la cartera.
 
 Para cada pérdida neta reconocida y atribuible al fondo, la variación de patrimonio causada exclusivamente por ese reconocimiento es igual a su importe negativo.
 
@@ -287,9 +293,9 @@ Para cada pérdida neta reconocida y atribuible al fondo, la variación de patri
 
 - $P$: conjunto de eventos de pérdida reconocidos que afectan al fondo.
 - $\Delta H_{\text{neto}}(p)$: variación del patrimonio neto atribuible exclusivamente al evento $p$.
-- $A_{\text{perdidaFondo}}(p)$: deuda neta dada de baja en el cierre de EC-07.
+- $A_{\text{perdidaFondo}}(p)$ es el aumento del deterioro neto de cobertura desde la valoración anterior, aislando los demás movimientos.
 
-Con suministro positivo, la baja de deuda de EC-07 reduce H y el valor por participación. El número de participaciones de cada proveedor se conserva.
+El número de participaciones se conserva. El cierre de EC-07 al mismo instante y precio sustituye el valor ya marcado por caja sin descontar dos veces la pérdida.
 
 ### Invariante `INV-09` - Integridad del Suministro
 
@@ -356,7 +362,7 @@ El activo y las participaciones tienen 6 decimales. La valoración usa los enter
 | ID | Caso | Resultado esperado | Referencia |
 |---|---|---|---|
 | `CL-15` | El fondo tiene patrimonio y suministro positivos, sin activos comprometidos. | El patrimonio coincide con la caja y el valor teórico por participación es H dividido entre suministro. | `INV-02`, `INV-03`, `INV-04` |
-| `CL-16` | Parte del capital está comprometido en préstamos. | El principal y el interés entero por cobrar forman parte de H. Solo la caja libre puede financiar el reembolso inmediato. | `INV-03`, `INV-05` |
+| `CL-16` | Parte del capital está comprometido en préstamos. | El principal y el interés entero por cobrar forman parte de H tras descontar el deterioro sin cobertura. Solo la caja libre puede financiar el reembolso inmediato. | `INV-03`, `INV-05` |
 | `CL-17` | La emisión o el reembolso teórico produce una fracción de unidad. | Se aplica el redondeo definido una vez conforme a la operación. Deben establecerse el sentido, el límite del error y el destino de cualquier diferencia antes de probar un resultado numérico. | `INV-02`–`INV-04`, `INV-06` |
 | `CL-18` | Una cantidad se aporta o retira mediante varias operaciones pequeñas en lugar de una sola. | En cada operación se redondea una sola vez hacia abajo. El residuo de cada división es menor que una unidad mínima del resultado. | `INV-02`–`INV-04`, `INV-06` |
 | `CL-19` | Una aportación pequeña sigue a un cambio de patrimonio o a una transferencia directa de tokens al contrato del fondo. | Usar el patrimonio al tiempo de la aportación. Una transferencia directa solo aumenta el excedente sin atribuir. | `INV-01`–`INV-03`, `INV-06` |
@@ -392,7 +398,7 @@ El activo y las participaciones tienen 6 decimales. La valoración usa los enter
 | `CL-39` | Se devuelve principal de un préstamo sin interés nuevo atribuible al fondo. | Aumenta la caja y disminuye el principal por el mismo importe. | `INV-03`, `INV-07` |
 | `CL-40` | Se reconoce una pérdida neta positiva del fondo. | El patrimonio disminuye por el efecto neto reconocido. Con valoración proporcional y suministro positivo, disminuye el valor teórico por participación sin alterar por ese hecho su número. | `INV-03`, `INV-08`, `INV-09` |
 | `CL-41` | Se intenta reconocer otra vez parte de una pérdida ya registrada al cerrar. | El préstamo cerrado carece de deuda exigible. Rechazar el segundo reconocimiento. | `INV-08` |
-| `CL-42` | Las pérdidas reducen el patrimonio a cero o exceden el patrimonio reconocido. | Con H cero cesan aportaciones y reembolsos. Una pérdida superior a la deuda contabilizada es un error de conciliación. | `INV-03`, `INV-08` |
+| `CL-42` | Las pérdidas reducen el patrimonio a cero o exceden el patrimonio reconocido. | Con H cero cesan aportaciones ordinarias y reembolsos hasta recuperar valor. Una pérdida superior a la deuda contabilizada es un error de conciliación. | `INV-03`, `INV-08` |
 | `CL-43` | Ocurren varios reconocimientos de intereses o pérdidas antes de una aportación o retirada. | La valoración debe considerar los efectos ya reconocidos conforme a las reglas vigentes, cada uno una sola vez y sin anticipar los no reconocidos. | `INV-02`–`INV-04`, `INV-07`, `INV-08` |
 | `CL-44` | Se intenta contabilizar dos veces el mismo evento de rendimiento o pérdida. | Detectar el doble cómputo mediante la identidad del préstamo, los intervalos de devengo y el único registro de cierre. | `INV-07`, `INV-08` |
 

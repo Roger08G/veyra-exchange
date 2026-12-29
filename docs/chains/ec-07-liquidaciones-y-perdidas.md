@@ -6,7 +6,7 @@ La cadena económica `EC-07` gestiona la liquidación de posiciones que incumple
 
 EC-07 cierra una posición que ha superado el umbral, cobra MockUSD al liquidador, distribuye el MockETH bloqueado y reconoce la pérdida del fondo cuando la recuperación resulta insuficiente.
 
-El precio simulado se comprueba al ejecutar. El fondo soporta la deuda incobrable y sus proveedores conservan su número de participaciones.
+Al ejecutar se comprueba el precio simulado. La reserva cubre primero la deuda incobrable. Los proveedores soportan el exceso a través del valor de las participaciones.
 
 > Tokens permitidos: [tokens](../tokens.md)
 
@@ -35,7 +35,7 @@ La garantía bloqueada, los saldos disponibles de los usuarios, el patrimonio de
 
 Cada liquidación completada debe registrar la deuda considerada, la garantía utilizada o liberada y los importes efectivamente recibidos y aplicados, así como cualquier comisión, incentivo o pérdida reconocida que corresponda según las reglas definidas. Los importes de activos diferentes no se suman sin una conversión establecida.
 
-La deuda incobrable es D menos el repago efectivo cuando se ha adjudicado toda la garantía en un cierre válido. Se da de baja una sola vez en esa misma ejecución.
+La deuda incobrable bruta es D menos el repago efectivo R. Se da de baja una sola vez. La reserva aporta `min(reserva, D − R)` a caja y `uncoveredLoss` aumenta por el resto. `LossSettled` separa pérdida bruta, cobertura y pérdida a cargo del fondo. `Liquidated` conserva el importe bruto.
 
 ## Flujo Económico
 
@@ -65,9 +65,9 @@ El disponible total de MockETH aumenta por C. Los abonos a liquidador y prestata
 
 ### Reconocimiento de Pérdidas
 
-Valorar el patrimonio al mismo instante antes y después de la operación, con el interés entero ya devengado. Se sustituye el crédito D por caja R. La pérdida es D − R.
+Al mismo instante y precio, EC-04 ya ha descontado la pérdida sin cobertura. El cierre sustituye la posición por R y la cobertura en caja. Si quedan otras posiciones se vuelve a limitar su cobertura a la reserva restante. H no varía por el mero cierre.
 
-El cierre es definitivo. La v0.1.0 excluye la reapertura de la deuda y las recuperaciones posteriores del préstamo cerrado.
+El cierre es definitivo. Una recapitalización de EC-04 no reabre la deuda ni implica un cobro posterior al prestatario.
 
 ## Validaciones y Restricciones
 
@@ -85,7 +85,7 @@ El cierre es definitivo. La v0.1.0 excluye la reapertura de la deuda y las recup
 - La única garantía repartida es C. El único saldo utilizado para el repago es el del liquidador.
 - La suma de repago y baja debe ser exactamente D. La baja solo procede tras adjudicar toda C y cobrar R.
 - La valoración de la garantía y las recuperaciones efectivas deben distinguirse. Cualquier conversión entre activos requiere un mecanismo y una regla de contabilización definidos.
-- Las dos cuentas reciben en total C y la caja recibe R. La tesorería no participa.
+- Las dos cuentas reciben en total C y la caja recibe R más la reserva aplicada. La tesorería no participa.
 - Los cálculos, las conversiones y los estados resultantes deben poder representarse sin desbordamientos, subdesbordamientos ni truncamientos silenciosos.
 - Si falla una validación, un movimiento necesario o una actualización contable, la ejecución afectada debe revertirse por completo, sin transferencias, reducciones de deuda, cambios de garantía, ingresos o pérdidas definitivos parciales de ese intento. La posibilidad de una liquidación parcial se refiere a su alcance permitido, no a conservar efectos de una ejecución fallida.
 
@@ -196,7 +196,7 @@ La suma de los dos abonos debe igualar la reducción de garantía bloqueada. El 
 
 ### Invariante `INV-05` - Límites de Liquidación Parcial
 
-La v0.1.0 excluye los cierres parciales. La siguiente propiedad conserva la especificación para una ampliación que los admita.
+La v0.2.0 excluye los cierres parciales. La siguiente propiedad conserva la especificación para una ampliación que los admita.
 
 Para cada ejecución parcial completada, el repago y la garantía utilizada no superan sus límites ni las cantidades disponibles inmediatamente antes de la operación. Además, la reducción total de deuda por repago y baja no supera la deuda anterior.
 
@@ -209,14 +209,14 @@ A_{\text{repago}}(l)+A_{\text{baja}}(l)\leq D_{\text{antes}}(l)
 
 **Leyenda:**
 
-- $L_{\text{parcial}}$: conjunto vacío en v0.1.0.
+- $L_{\text{parcial}}$: conjunto vacío en v0.2.0.
 - $A_{\text{repago}}(l)$: importe efectivamente aplicado al pago de deuda en la ejecución.
 - $A_{\text{baja}}(l)$: importe de la baja registrada en una ejecución.
 - $D_{\text{antes}}(l)$: deuda de la posición antes de la ejecución, actualizada al momento aplicable.
 - $G_{\text{utilizada}}(l)$ y $G_{\text{antes}}(l)$: garantía utilizada y garantía atribuida disponible antes de la ejecución.
 - $M_D(l)$ y $M_G(l)$: límites de una eventual liquidación parcial, fuera del MVP.
 
-La interfaz de v0.1.0 solo acepta el cierre total. Por tanto, el conjunto de liquidaciones parciales completadas es vacío.
+La interfaz de v0.2.0 solo acepta el cierre total. Por tanto, el conjunto de liquidaciones parciales completadas es vacío.
 
 ### Invariante `INV-06` - Integridad del Incentivo de Liquidación
 
@@ -317,7 +317,7 @@ Para cada reconocimiento, la variación de patrimonio atribuible exclusivamente 
 
 - $B$: reconocimientos completados de pérdidas que afectan al fondo.
 - $\Delta H_{\text{fondo}}(b)$: variación del patrimonio neto del fondo atribuible exclusivamente al reconocimiento $b$.
-- $P_{\text{netaFondo}}(b)$: diferencia D − R dada de baja en ese cierre.
+- $P_{\text{netaFondo}}(b)$ es el deterioro adicional después de cobertura y marcas anteriores. El cierre a igual precio y tiempo no genera deterioro adicional.
 
 El número de participaciones se conserva. Si se pierde todo el patrimonio se aplican las reglas del fondo con H cero de EC-04.
 
