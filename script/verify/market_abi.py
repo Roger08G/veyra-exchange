@@ -7,7 +7,9 @@ EXPECTED = {
     "subscribe()", "renew()", "supply(uint256)", "redeem(uint256)",
     "openLoan(uint256,uint256)", "repay(uint256,uint256)", "repayAll(uint256)", "liquidate(uint256)",
     "setEnabled(address,bool)", "publishPrice(uint256)", "pauseOpenings()", "resumeOpenings()",
-    "withdrawRevenue(address,uint256)",
+    "withdrawRevenue(address,uint256)", "fundReserve(uint256)", "recapitalize(uint256)",
+    "requestRedemption(uint256)", "cancelRedemption()", "processRedemption()",
+    "openLoanBounded(uint256,uint256,uint256)",
 }
 
 

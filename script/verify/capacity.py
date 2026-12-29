@@ -20,8 +20,8 @@ def verify_capacity(m):
     m.mine(m.tx("lp1", "supply", 2000 * USD))
 
     # Each transaction is signed by one of this Anvil instance's unlocked accounts.
-    for offset in range(0, CAP, 10):
-        batch = participants[offset:min(offset + 10, CAP)]
+    for offset in range(0, CAP, 5):
+        batch = participants[offset:min(offset + 5, CAP)]
         m.fund([(actor, eth, ETH) for actor in batch])
         m.mine(*(m.tx(actor, "openLoan", 10 * USD, ETH) for actor in batch))
     applicant = participants[-1]
@@ -31,16 +31,18 @@ def verify_capacity(m):
     m.claim("first active ID at capacity", p.read("activeLoanIdAt", 0), 1)
     m.claim("last active ID at capacity", p.read("activeLoanIdAt", CAP - 1), CAP)
     m.claim("applicant retains collateral", p.read("available", m.roles[applicant], eth.address), ETH)
-    m.claim("fees cover 100 openings", p.read("retained", usd.address), CAP * USD // 10)
+    m.claim("fees cover 100 openings", p.read("retained", usd.address), CAP * 80_000)
+    m.claim("segregated reserve", p.read("reserve"), CAP * 20_000)
 
     m.mine(timestamp=m.node.timestamp() + 365 * DAY)
+    m.mine(m.tx("oracle", "publishPrice", 2000 * USD))
     for method in ("supply", "redeem"):
         m.mine(m.tx("lp1", method, 100 * USD))
         used = int(m.report["transactions"][-1]["receipt"]["gasUsed"], 16)
         m.report.setdefault("gasAtCapacity", {})[method] = used
-        m.claim(f"{method} within 2M transaction gas", used <= 2_000_000, True)
+        m.claim(f"{method} within 2.5M transaction gas", used <= 2_500_000, True)
 
-    m.mine(m.tx("guardian", "pauseOpenings"))
+    m.mine(m.tx("guardian", "pauseOpenings"), timestamp=m.node.timestamp() + 3601)
     first = participants[0]
     m.fund([(first, usd, 2 * USD)])
     m.mine(m.tx(first, "repayAll", 1))
@@ -52,6 +54,22 @@ def verify_capacity(m):
     m.claim("admission resumed at capacity", p.read("activeLoanCount"), CAP)
     m.claim("new position preserves ID history", p.read("activeLoan", m.roles[applicant]), CAP + 1)
     m.claim("new active ID occupies the last index", p.read("activeLoanIdAt", CAP - 1), CAP + 1)
+
+    # At full capacity a new deposit can finance the head without closing any loan.
+    requested = 1100 * USD
+    m.mine(m.tx("lp1", "requestRedemption", requested))
+    m.report["gasAtCapacity"]["requestRedemption"] = int(m.report["transactions"][-1]["receipt"]["gasUsed"], 16)
+    m.mine(m.tx("payer", "processRedemption"), expect_success=False)
+    m.claim("insufficient cash keeps the full request", p.read("redemptionQueue")[2], requested)
+    m.fund([("lp2", usd, 400 * USD)])
+    m.mine(m.tx("lp2", "supply", 400 * USD))
+    before = p.read("sharesOf", m.roles["lp1"])
+    m.mine(m.tx("payer", "processRedemption"))
+    m.report["gasAtCapacity"]["processRedemption"] = int(m.report["transactions"][-1]["receipt"]["gasUsed"], 16)
+    m.claim("queue operations within gas budget", max(m.report["gasAtCapacity"].values()) <= 2_500_000, True)
+    m.claim("only requested shares burned", p.read("sharesOf", m.roles["lp1"]), before - requested)
+    m.claim("liquidity restored and queue cleared", p.read("redemptionQueue"), (0, 0, 0))
+    m.claim("all positions remain active after processing", p.read("activeLoanCount"), CAP)
 
 
 def main():

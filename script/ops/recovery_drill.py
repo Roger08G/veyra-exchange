@@ -96,8 +96,9 @@ class LiveMarket:
             reserve = p.read("cash" if token is usd else "totalCollateral")
             retained = p.read("retained", token.address)
             custody = token.read("balanceOf", p.address)
-            check(f"{label} custody", custody, available + reserve + retained)
-            snapshot[label] = {"available": available, "reserve": reserve, "retained": retained, "custody": custody}
+            protection = p.read("reserve") if token is usd else 0
+            check(f"{label} custody", custody, available + reserve + retained + protection)
+            snapshot[label] = {"available": available, "reserve": reserve, "protection": protection, "retained": retained, "custody": custody}
         loan = p.read("loan", loan_id)
         equity = p.read("equity")
         check("fund equity", equity, p.read("cash") + loan[4])
@@ -157,6 +158,7 @@ def exercise(work):
         market = LiveMarket(source, original)
         loan_id, open_receipt = market.open_fixture()
         before = market.reconcile(loan_id)
+        check("protected reserve", before["usd"]["protection"], USD)
         check("one outstanding loan", before["activeLoans"], 1)
         check("debt after one year", before["debt"], 540 * USD)
         saved_head = head(original)

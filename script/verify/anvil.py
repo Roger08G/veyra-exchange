@@ -161,9 +161,10 @@ class Market:
         """Submit in FIFO order and require every receipt to have that exact block and index."""
         hashes = []
         for tx in transactions:
-            # Fund valuation can visit all 100 active loans. The measured call budget
-            # is 1,772,000 gas, plus transaction overhead.
-            gas_limit = 2_000_000 if tx.method in ("supply", "redeem") else 700_000
+            # Admission and share pricing value up to 100 positions in a single pass.
+            prices_portfolio = tx.method in ("supply", "redeem", "openLoan", "openLoanBounded",
+                                             "requestRedemption", "processRedemption")
+            gas_limit = 2_500_000 if prices_portfolio else 700_000
             hashes.append(self.node.rpc("eth_sendTransaction", {
                 "from": self.roles[tx.actor], "to": tx.contract.address,
                 "data": tx.contract.data(tx.method, tx.args), "gas": hex(gas_limit),

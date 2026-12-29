@@ -59,7 +59,14 @@ def inspect(home, port):
     cash, equity = market.read("cash"), market.read("equity")
     if cap != 100:
         alert("critical", "unexpected_loan_cap")
-    outstanding, collateral = 0, 0
+    outstanding, collateral, drawn, impairment = 0, 0, 0, 0
+    reserve = market.read("reserve")
+    losses = market.read("uncoveredLoss")
+    _, _, queued = market.read("redemptionQueue")
+    if queued:
+        alert("warning", "redemptions_pending")
+    if losses:
+        alert("warning", "unreplenished_loss")
     seen = set()
     eligible = [] if fresh else None
     for index in range(min(count, 100)):
@@ -69,12 +76,19 @@ def inspect(home, port):
             alert("critical", f"position_inconsistent_{loan_id}")
         seen.add(loan_id)
         outstanding += debt
+        drawn += principal
+        recoverable = (pledge * price * 100 + 105 * 10**18 - 1) // (105 * 10**18)
+        impairment += max(0, debt - recoverable)
         collateral += pledge
         if fresh and debt * 10**18 * 10_000 > pledge * price * liquidation_ltv:
             eligible.append(loan_id)
     if eligible:
         alert("warning", "liquidatable_positions")
-    if cash + outstanding != equity or collateral != locked:
+    covered = min(impairment, reserve)
+    if impairment and fresh:
+        alert("warning", "impaired_portfolio")
+    expected = (drawn, outstanding, impairment, covered, cash + outstanding - impairment + covered)
+    if market.read("riskSnapshot") != expected or equity != expected[-1] or collateral != locked:
         alert("critical", "position_totals_mismatch")
     if market.read("openingsPaused"):
         alert("warning", "openings_paused")
@@ -93,9 +107,10 @@ def inspect(home, port):
         available = market.read("totalAvailable", token.address)
         retained = market.read("retained", token.address)
         held = token.read("balanceOf", market.address)
-        difference = held - (available + retained + pool)
+        protection = reserve if name == "MockUSD" else 0
+        difference = held - (available + retained + pool + protection)
         reserves[name] = {"custody": held, "available": available, "retained": retained,
-                          "poolOrCollateral": pool, "difference": difference}
+                          "poolOrCollateral": pool, "lossReserve": protection, "difference": difference}
         if difference < 0:
             alert("critical", name + "_custody_deficit")
         elif difference > 0:
@@ -106,6 +121,8 @@ def inspect(home, port):
         status = "critical"
     return {"status": status, "block": int(node.head["number"], 16), "blockHash": node.head["hash"],
             "timestamp": now, "priceAgeSeconds": age, "pendingPriceAgeSeconds": next_age, "activeLoans": count, "loanCap": cap,
+            "principal": drawn, "impairment": impairment, "covered": covered,
+            "uncoveredLoss": losses, "queuedShares": queued,
             "liquidatableIds": eligible, "outstandingDebt": outstanding, "cash": cash, "equity": equity, "reserves": reserves, "alerts": alerts}
 
 
