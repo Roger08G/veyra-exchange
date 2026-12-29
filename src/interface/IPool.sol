@@ -7,7 +7,7 @@ interface IPool {
     function supply(uint256 amount) external returns (uint256 shares);
     function redeem(uint256 shares) external returns (uint256 amount);
     function cash() external view returns (uint256);
-    /// @notice Free MockUSD plus each active loan's principal and whole accrued interest at this block.
+    /// @notice Marked equity at the last quote. Trading with active loans requires a fresh quote.
     function equity() external view returns (uint256);
     function totalShares() external view returns (uint256);
     function sharesOf(address provider) external view returns (uint256);

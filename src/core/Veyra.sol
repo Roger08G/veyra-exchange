@@ -5,6 +5,8 @@ import {IVeyra} from "../interface/IVeyra.sol";
 import {IERC20} from "../interface/IERC20.sol";
 import {Accounts} from "../modules/Accounts.sol";
 import {Loans} from "../modules/Loans.sol";
+import {Redemptions} from "../modules/Redemptions.sol";
+import {Risk} from "../modules/Risk.sol";
 import {Pool} from "../modules/Pool.sol";
 import {MarketPrice} from "../modules/MarketPrice.sol";
 import {Access} from "../security/Access.sol";
@@ -15,6 +17,7 @@ contract Veyra is IVeyra, ReentrancyGuard {
     using Accounts for Accounts.State;
     using Loans for Loans.State;
     using Pool for Pool.State;
+    using Redemptions for Redemptions.State;
     using MarketPrice for MarketPrice.Quote;
 
     address public immutable usd;
@@ -30,6 +33,7 @@ contract Veyra is IVeyra, ReentrancyGuard {
     Loans.State private loans;
     Pool.State private pool;
     MarketPrice.Quote private quote;
+    Redemptions.State private queue;
 
     constructor(address usd_, address eth_, address admin_, address oracle_, address guardian_, address treasury_) {
         if (usd_ == eth_ || usd_.code.length == 0 || eth_.code.length == 0) revert InvalidConfiguration();
@@ -195,7 +199,70 @@ contract Veyra is IVeyra, ReentrancyGuard {
     }
 
     function equity() public view returns (uint256) {
-        return pool.cash + loans.totalDebt();
+        (,,,, uint256 value) = riskSnapshot();
+        return value;
+    }
+
+    function riskParameters()
+        external
+        pure
+        returns (
+            uint256 loanCap,
+            uint256 marketCap,
+            uint256 maxUtilizationBps,
+            uint256 kinkBps,
+            uint256 baseRateBps,
+            uint256 maxRateBps,
+            uint256 reserveBps
+        )
+    {
+        return (
+            Risk.LOAN_CAP,
+            Risk.MARKET_CAP,
+            Risk.UTILIZATION_CAP,
+            Risk.KINK,
+            Risk.BASE_RATE,
+            Risk.MAX_RATE,
+            Risk.RESERVE_BPS
+        );
+    }
+
+    function riskSnapshot()
+        public
+        view
+        returns (uint256 principal, uint256 debt, uint256 impairment, uint256 covered, uint256 netEquity)
+    {
+        (principal, debt, impairment) = loans.valuation(quote.value);
+        covered = impairment < pool.reserve ? impairment : pool.reserve;
+        netEquity = pool.cash + (debt - (impairment - covered));
+    }
+
+    function _tradingEquity() private view returns (uint256) {
+        if (loans.activeIds.length != 0) quote.current();
+        return equity();
+    }
+
+    function reserve() external view returns (uint256) {
+        return pool.reserve;
+    }
+
+    function uncoveredLoss() external view returns (uint256) {
+        return pool.uncoveredLoss;
+    }
+
+    function fundReserve(uint256 amount) external nonReentrant {
+        _requireEnabled(usd);
+        if (amount == 0) revert Pool.ZeroAmount();
+        ledger.debit(msg.sender, usd, amount);
+        pool.reserve += amount;
+        emit ReserveFunded(msg.sender, amount);
+    }
+
+    function recapitalize(uint256 amount) external nonReentrant {
+        _requireEnabled(usd);
+        pool.recapitalize(amount);
+        ledger.debit(msg.sender, usd, amount);
+        emit Recapitalized(msg.sender, amount);
     }
 
     function totalShares() external view returns (uint256) {
@@ -209,27 +276,100 @@ contract Veyra is IVeyra, ReentrancyGuard {
     function supply(uint256 amount) external nonReentrant returns (uint256 shares) {
         _requireEnabled(usd);
         ledger.debit(msg.sender, usd, amount);
-        shares = pool.supply(msg.sender, amount, equity());
+        shares = pool.supply(msg.sender, amount, _tradingEquity());
         emit Supplied(msg.sender, amount, shares);
     }
 
     function redeem(uint256 shares) external nonReentrant returns (uint256 amount) {
         _requireEnabled(usd);
-        amount = pool.redeem(msg.sender, shares, equity());
-        ledger.credit(msg.sender, usd, amount);
-        emit Redeemed(msg.sender, shares, amount);
+        if (queue.head != address(0)) revert Redemptions.QueuePending();
+        return _redeem(msg.sender, shares, _tradingEquity());
     }
 
-    function openLoan(uint256 principal, uint256 collateral) external nonReentrant returns (uint256 id) {
+    function _redeem(address owner, uint256 shares, uint256 value) private returns (uint256 amount) {
+        amount = pool.redeem(owner, shares, value);
+        ledger.credit(owner, usd, amount);
+        emit Redeemed(owner, shares, amount);
+    }
+
+    function redemptionQueue() external view returns (address head, address tail, uint256 pendingShares) {
+        return (queue.head, queue.tail, queue.pendingShares);
+    }
+
+    function redemptionRequest(address provider) external view returns (uint256 shares, address next) {
+        Redemptions.Request storage item = queue.requests[provider];
+        return (item.shares, item.next);
+    }
+
+    function requestRedemption(uint256 shares) external nonReentrant {
+        _requireEnabled(usd);
+        uint256 value = pool.preview(msg.sender, shares, _tradingEquity());
+        if (value == 0) revert Pool.ZeroAmount();
+        if (queue.head == address(0) && value <= pool.cash) revert Redemptions.UseDirectRedemption();
+        queue.enqueue(msg.sender, shares);
+        emit RedemptionRequested(msg.sender, shares);
+    }
+
+    function cancelRedemption() external nonReentrant {
+        uint256 shares = queue.remove(msg.sender);
+        emit RedemptionCancelled(msg.sender, shares);
+    }
+
+    function processRedemption() external nonReentrant returns (uint256 amount) {
+        _requireEnabled(usd);
+        address owner = queue.head;
+        uint256 shares = queue.remove(owner);
+        uint256 value = _tradingEquity();
+        // Release dust to the owner rather than burning it for zero or stalling the queue.
+        if (pool.preview(owner, shares, value) == 0) {
+            emit RedemptionCancelled(owner, shares);
+            return 0;
+        }
+        return _redeem(owner, shares, value);
+    }
+
+    function quoteRate(uint256 principal) external view returns (uint256) {
+        return _quoteRate(principal);
+    }
+
+    function _quoteRate(uint256 principal) private view returns (uint256) {
         if (openingsPaused) revert OpeningsArePaused();
+        if (queue.head != address(0)) revert Redemptions.QueuePending();
         _requireMarket();
-        (,, uint256 openingBps, uint256 annualBps) = Accounts.terms(ledger.isPaid(msg.sender));
-        id = loans.open(msg.sender, principal, collateral, quote.current(), annualBps, openingBps);
+        quote.current();
+        if (principal == 0) revert Loans.InvalidLoanTerms();
+        if (loans.activeIds.length >= Loans.MAX_ACTIVE_LOANS) revert Loans.ActiveLoanLimitReached();
+        if (principal > pool.cash) revert Pool.InsufficientCash();
+        (uint256 outstanding,, uint256 impairment,,) = riskSnapshot();
+        if (impairment != 0) revert Risk.ImpairedMarket();
+        return Risk.rate(pool.cash, outstanding, principal);
+    }
+
+    function openLoan(uint256 principal, uint256 collateral) external nonReentrant returns (uint256) {
+        return _openLoan(principal, collateral, Risk.MAX_RATE);
+    }
+
+    function openLoanBounded(uint256 principal, uint256 collateral, uint256 maxAnnualBps)
+        external
+        nonReentrant
+        returns (uint256)
+    {
+        return _openLoan(principal, collateral, maxAnnualBps);
+    }
+
+    function _openLoan(uint256 principal, uint256 collateral, uint256 maxAnnualBps) private returns (uint256 id) {
+        uint256 annualBps = _quoteRate(principal);
+        if (annualBps > maxAnnualBps) revert Risk.RateLimitExceeded();
+        (,, uint256 openingBps,) = Accounts.terms(ledger.isPaid(msg.sender));
+        id = loans.open(msg.sender, principal, collateral, quote.value, annualBps, openingBps);
         uint256 fee = Accounts.fee(principal, openingBps);
         pool.lend(principal);
         ledger.debit(msg.sender, eth, collateral);
         ledger.credit(msg.sender, usd, principal - fee);
-        ledger.collect(usd, fee);
+        uint256 contribution = Risk.reserveShare(fee);
+        ledger.collect(usd, fee - contribution);
+        pool.reserve += contribution;
+        emit ReserveAccrued(id, contribution);
         emit LoanOpened(id, msg.sender, usd, principal, principal - fee, fee, collateral, annualBps, openingBps);
     }
 
@@ -257,6 +397,10 @@ contract Veyra is IVeyra, ReentrancyGuard {
         Loans.Settlement memory result = loans.liquidate(msg.sender, id, executionPrice);
         ledger.debit(msg.sender, usd, result.repaid);
         pool.collect(result.repaid);
+        if (result.badDebt != 0) {
+            uint256 covered = pool.settleLoss(result.badDebt);
+            emit LossSettled(id, result.badDebt, covered, result.badDebt - covered);
+        }
         ledger.credit(msg.sender, eth, result.seized);
         if (result.returnedCollateral != 0) ledger.credit(result.borrower, eth, result.returnedCollateral);
         emit Liquidated(
@@ -317,6 +461,6 @@ contract Veyra is IVeyra, ReentrancyGuard {
     }
 
     function _otherReserves(address token) private view returns (uint256) {
-        return token == usd ? pool.cash : loans.totalCollateral;
+        return token == usd ? pool.cash + pool.reserve : loans.totalCollateral;
     }
 }

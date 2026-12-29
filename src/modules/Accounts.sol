@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {Risk} from "./Risk.sol";
 import {ExactTransfer} from "../security/ExactTransfer.sol";
 import {FullMath} from "../libraries/FullMath.sol";
 
@@ -43,8 +44,8 @@ library Accounts {
         pure
         returns (uint256 withdrawalBps, uint256 paymentBps, uint256 openingBps, uint256 annualBps)
     {
-        if (paid) return (5, 5, 50, 500);
-        return (10, 20, 100, 800);
+        if (paid) return (5, 5, 50, Risk.BASE_RATE);
+        return (10, 20, 100, Risk.BASE_RATE);
     }
 
     function fee(uint256 gross, uint256 bps) internal pure returns (uint256) {

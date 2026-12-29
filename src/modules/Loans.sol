@@ -106,11 +106,26 @@ library Loans {
     }
 
     function totalDebt(State storage self) internal view returns (uint256 debt) {
+        (, debt,) = valuation(self, 0);
+    }
+
+    /// @dev A zero quote requests nominal debt only. Each shortfall uses liquidation rounding.
+    function valuation(State storage self, uint256 price)
+        internal
+        view
+        returns (uint256 principal, uint256 debt, uint256 impairment)
+    {
         uint256 count = self.activeIds.length;
         for (uint256 i; i < count; ++i) {
             Position storage position = self.positions[self.activeIds[i]];
             (uint256 interest,) = projectActive(position);
-            debt += position.principal + interest;
+            uint256 owed = position.principal + interest;
+            principal += position.principal;
+            debt += owed;
+            if (price != 0) {
+                (uint256 recovery,) = recoverable(position.collateral, price, owed);
+                impairment += owed - recovery;
+            }
         }
     }
 
@@ -159,6 +174,16 @@ library Loans {
         }
     }
 
+    function recoverable(uint256 collateral, uint256 price, uint256 debt)
+        private
+        pure
+        returns (uint256 amount, bool seizeAll)
+    {
+        // Compare wide products before division so an uncapped recovery need not fit uint256.
+        seizeAll = FullMath.scaledProductLessThan(collateral, price, 1, debt, BONUS_SCALE);
+        amount = seizeAll ? FullMath.mulDivUp(collateral, price, BONUS_SCALE) : debt;
+    }
+
     function liquidate(State storage self, address liquidator, uint256 id, uint256 price)
         internal
         returns (Settlement memory settlement)
@@ -174,13 +199,11 @@ library Loans {
             revert NotLiquidatable();
         }
 
-        // Choose the smaller side before division so even an uncapped quote above uint256 is valid.
-        // The first branch buys all collateral. The other pays all debt and rounds the award up.
-        if (FullMath.scaledProductLessThan(collateral, price, 1, debt, BONUS_SCALE)) {
-            settlement.repaid = FullMath.mulDivUp(collateral, price, BONUS_SCALE);
+        bool seizeAll;
+        (settlement.repaid, seizeAll) = recoverable(collateral, price, debt);
+        if (seizeAll) {
             settlement.seized = collateral;
         } else {
-            settlement.repaid = debt;
             settlement.seized = FullMath.mulDivUp(debt, BONUS_SCALE, price);
         }
         settlement.borrower = position.borrower;

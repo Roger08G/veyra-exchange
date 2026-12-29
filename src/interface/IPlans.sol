@@ -8,6 +8,7 @@ interface IPlans {
     function subscribe() external returns (uint256 expiry);
     function renew() external returns (uint256 expiry);
     function plan(address account) external view returns (bool paid, uint256 expiry);
+    /// @notice annualBps is the common base rate. quoteRate includes the utilization premium.
     function planTerms(bool paid)
         external
         pure
