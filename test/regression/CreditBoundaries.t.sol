@@ -17,7 +17,7 @@ contract CreditBoundariesTest is VeyraFixture {
     }
 
     function test_FractionalInterestIsRoundedPerLoan() public {
-        _market(20);
+        _market(40);
         fund(liquidator, eth, 1 ether);
         uint256 start = vm.getBlockTimestamp();
         vm.prank(borrower);
@@ -25,9 +25,9 @@ contract CreditBoundariesTest is VeyraFixture {
         vm.prank(liquidator);
         v.openLoan(10, 1 ether);
         vm.warp(start + 365 days);
-        assertEq(v.equity(), 20);
+        assertEq(v.equity(), 40);
         vm.warp(start + 730 days);
-        assertEq(v.equity(), 22);
+        assertEq(v.equity(), 42);
     }
 
     function test_OpeningIsAtomicAndOnlyOneLoanCanRemainActivePerBorrower() public {
@@ -51,7 +51,7 @@ contract CreditBoundariesTest is VeyraFixture {
         assertEq(v.loan(id).debt, 500e6);
         assertEq(v.totalCollateral(), 0.5 ether);
         assertEq(v.cash(), 1500e6);
-        assertEq(v.retained(address(usd)), 5e6);
+        assertEq(v.retained(address(usd)), 4e6);
     }
 
     /// EC-07 / INV-02 / CL-03 and CL-04.
@@ -97,14 +97,14 @@ contract CreditBoundariesTest is VeyraFixture {
     }
 
     function test_ClosedIdCannotSettleAnotherLoanAndInsufficientCashIsAtomic() public {
-        _market(1000e6);
+        _market(2000e6);
         fund(borrower, usd, 10e6);
         vm.prank(borrower);
         uint256 first = v.openLoan(1000e6, 1 ether);
         vm.expectRevert(Pool.InsufficientCash.selector);
         vm.prank(lp);
-        v.redeem(1);
-        assertEq(v.sharesOf(lp), 1000e6);
+        v.redeem(1000e6 + 1);
+        assertEq(v.sharesOf(lp), 2000e6);
         vm.startPrank(borrower);
         v.repayAll(first);
         uint256 second = v.openLoan(100e6, 1 ether);

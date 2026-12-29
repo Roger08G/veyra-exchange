@@ -216,15 +216,15 @@ contract PermissionsTest is VeyraFixture {
 
     // EC-04 / INV-06 and EC-06 / INV-11 / CL-28. Prepare positions with funds on both sides.
     function testProviderAndBorrowerPermissionsRemainBoundToTheirOwners() public {
-        fund(lp, usd, 1_000e6);
+        fund(lp, usd, 2_000e6);
         vm.prank(lp);
-        v.supply(1_000e6);
+        v.supply(2_000e6);
         vm.prank(admin);
         vm.expectRevert(Pool.InsufficientShares.selector);
         v.redeem(1);
-        assertEq(v.sharesOf(lp), 1_000e6);
-        assertEq(v.totalShares(), 1_000e6);
-        assertEq(v.cash(), 1_000e6);
+        assertEq(v.sharesOf(lp), 2_000e6);
+        assertEq(v.totalShares(), 2_000e6);
+        assertEq(v.cash(), 2_000e6);
 
         fund(borrower, eth, 1e18);
         fund(liquidator, usd, 1_000e6);
@@ -243,11 +243,11 @@ contract PermissionsTest is VeyraFixture {
         vm.expectRevert(Loans.SelfLiquidation.selector);
         v.liquidate(id);
         assertEq(v.activeLoan(borrower), id);
-        assertEq(v.cash(), 0);
+        assertEq(v.cash(), 1000e6);
         vm.prank(liquidator);
         v.liquidate(id);
         assertEq(v.activeLoan(borrower), 0);
-        assertEq(v.cash(), 600e6);
+        assertEq(v.cash(), 1602e6);
         assertEq(v.available(liquidator, address(usd)), 400e6);
     }
 

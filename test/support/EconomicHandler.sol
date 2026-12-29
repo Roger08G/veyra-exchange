@@ -43,6 +43,11 @@ contract EconomicHandler is Test {
     uint256[2] private donated;
     uint256[2] private treasuryWallet;
     uint256 private cash;
+    uint256 private reserve;
+    uint256 private losses;
+    // The small reference model uses an array independent of the market's linked list.
+    uint256[] private order;
+    uint256[5] private requested;
     uint256 private supply;
     uint256 private nextId;
     uint256 private lastPrice;
@@ -126,6 +131,7 @@ contract EconomicHandler is Test {
         uint256 i = actorSeed % ACTORS;
         uint256 amount = sized(amountSeed, accounts[i].available[0]);
         if (amount == 0) return;
+        if (block.timestamp - publishedAt > 3600) publish(lastPrice);
         uint256 equity = modelEquity();
         if (equity == 0 && supply != 0) return;
         uint256 shares = supply == 0 ? amount : amount * supply / equity;
@@ -142,13 +148,50 @@ contract EconomicHandler is Test {
         uint256 i = actorSeed % ACTORS;
         uint256 shares = sized(shareSeed, accounts[i].shares);
         if (shares == 0) return;
+        if (block.timestamp - publishedAt > 3600) publish(lastPrice);
         uint256 amount = shares * modelEquity() / supply;
-        if (amount == 0 || amount > cash) return;
+        if (amount == 0) return;
+        if (order.length != 0 || amount > cash) {
+            if (requested[i] != 0) return;
+            vm.prank(actors[i]);
+            market.requestRedemption(shares);
+            requested[i] = shares;
+            order.push(i);
+            return;
+        }
         vm.prank(actors[i]);
         assertEq(market.redeem(shares), amount);
+        settle(i, shares, amount);
+    }
+
+    function manageQueue(uint256 seed, bool cancel) external {
+        if (order.length == 0) return;
+        uint256 index = cancel ? seed % order.length : 0;
+        uint256 i = order[index];
+        uint256 shares = requested[i];
+        if (cancel) {
+            vm.prank(actors[i]);
+            market.cancelRedemption();
+        } else {
+            if (block.timestamp - publishedAt > 3600) publish(lastPrice);
+            uint256 amount = shares * modelEquity() / supply;
+            if (amount > cash) return;
+            vm.prank(actors[seed % ACTORS]);
+            assertEq(market.processRedemption(), amount);
+            if (amount != 0) settle(i, shares, amount);
+        }
+        requested[i] = 0;
+        for (uint256 j = index; j + 1 < order.length; ++j) {
+            order[j] = order[j + 1];
+        }
+        order.pop();
+    }
+
+    function settle(uint256 i, uint256 shares, uint256 amount) private {
         accounts[i].shares -= shares;
         accounts[i].available[0] += amount;
         supply -= shares;
+        if (supply == 0) losses = 0;
         cash -= amount;
     }
 
@@ -163,22 +206,29 @@ contract EconomicHandler is Test {
     function open(uint256 actorSeed, uint256 collateralSeed, uint256 principalSeed) external {
         uint256 i = actorSeed % ACTORS;
         ModelAccount storage a = accounts[i];
-        if (a.loan.id != 0 || cash == 0 || lastPrice == 0) return;
+        if (order.length != 0 || a.loan.id != 0 || cash == 0 || lastPrice == 0) return;
         uint256 collateral = sized(collateralSeed, a.available[1]);
         uint256 ceiling = collateral * lastPrice * 60 / (100 * 1 ether);
-        uint256 amount = sized(principalSeed, min(cash, ceiling));
+        (uint256 outstanding,, uint256 impairment) = portfolio();
+        if (impairment != 0) return;
+        uint256 capital = cash + outstanding;
+        uint256 limit = capital * 9 / 10;
+        if (outstanding >= limit) return;
+        uint256 amount = sized(principalSeed, min(limit - outstanding, ceiling));
         if (amount == 0) return;
         if (block.timestamp - publishedAt > 3600) publish(lastPrice);
-        bool paid = block.timestamp < a.expiry;
-        uint256 bps = paid ? 50 : 100;
+        uint256 utilization = ceilDiv((outstanding + amount) * 10_000, capital);
+        uint256 annual = utilization <= 6000 ? 800 : 800 + (utilization - 6000) / 5;
+        uint256 bps = block.timestamp < a.expiry ? 50 : 100;
         uint256 fee = amount * bps / 10_000;
         vm.prank(actors[i]);
         assertEq(market.openLoan(amount, collateral), ++nextId);
-        a.loan = Debt(nextId, amount, 0, 0, block.timestamp, paid ? 500 : 800, bps, collateral);
+        a.loan = Debt(nextId, amount, 0, 0, block.timestamp, annual, bps, collateral);
         a.available[1] -= collateral;
         a.available[0] += amount - fee;
         cash -= amount;
-        retained[0] += fee;
+        retained[0] += fee - fee / 5;
+        reserve += fee / 5;
     }
 
     function repayLoan(uint256 actorSeed, uint256 amountSeed) external {
@@ -228,8 +278,28 @@ contract EconomicHandler is Test {
         accounts[j].available[0] -= repaid;
         accounts[j].available[1] += seized;
         accounts[i].available[1] += collateral - seized;
-        cash += repaid;
+        uint256 covered = min(debt - repaid, reserve);
+        reserve -= covered;
+        losses += debt - repaid - covered;
+        cash += repaid + covered;
         delete accounts[i].loan;
+    }
+
+    function supportPool(uint256 actorSeed, uint256 amountSeed, bool coverLoss) external {
+        uint256 i = actorSeed % ACTORS;
+        uint256 balance = accounts[i].available[0];
+        uint256 amount = sized(amountSeed, coverLoss ? min(balance, losses) : balance);
+        if (amount == 0) return;
+        vm.prank(actors[i]);
+        if (coverLoss) {
+            market.recapitalize(amount);
+            losses -= amount;
+            cash += amount;
+        } else {
+            market.fundReserve(amount);
+            reserve += amount;
+        }
+        accounts[i].available[0] -= amount;
     }
 
     function withdrawRevenue(bool useEth, uint256 amountSeed) external {
@@ -242,7 +312,28 @@ contract EconomicHandler is Test {
         treasuryWallet[t] += amount;
     }
 
+    function checkQueue() private view {
+        (address head, address tail, uint256 pending) = market.redemptionQueue();
+        uint256 count = order.length;
+        assertEq(head, count == 0 ? address(0) : actors[order[0]], "queue head");
+        assertEq(tail, count == 0 ? address(0) : actors[order[count - 1]], "queue tail");
+        uint256 total;
+        address[5] memory following;
+        for (uint256 j = 1; j < count; ++j) {
+            following[order[j - 1]] = actors[order[j]];
+        }
+        for (uint256 i; i < ACTORS; ++i) {
+            (uint256 shares, address next) = market.redemptionRequest(actors[i]);
+            assertEq(shares, requested[i], "requested");
+            assertEq(next, following[i], "next provider");
+            assertLe(shares, accounts[i].shares, "queued ownership");
+            total += shares;
+        }
+        assertEq(pending, total, "pending shares");
+    }
+
     function assertModel() external view {
+        checkQueue();
         uint256 locked;
         uint256 active;
         uint256 shareSum;
@@ -273,12 +364,14 @@ contract EconomicHandler is Test {
         assertEq(shareSum, supply, "model shares");
         assertEq(market.totalShares(), shareSum, "share supply");
         assertEq(market.cash(), cash, "pool cash");
+        assertEq(market.reserve(), reserve, "segregated loss reserve");
+        assertEq(market.uncoveredLoss(), losses, "unreplenished losses");
         assertEq(market.equity(), modelEquity(), "pool equity");
         for (uint256 t; t < 2; ++t) {
             assertEq(market.totalAvailable(address(token[t])), availableSum[t], "total available");
             assertEq(market.retained(address(token[t])), retained[t], "retained revenue");
             assertEq(token[t].balanceOf(treasury), treasuryWallet[t], "treasury wallet");
-            uint256 expectedCustody = availableSum[t] + (t == 0 ? cash : locked) + retained[t] + donated[t];
+            uint256 expectedCustody = availableSum[t] + (t == 0 ? cash + reserve : locked) + retained[t] + donated[t];
             assertEq(token[t].balanceOf(address(market)), expectedCustody, "ERC20 custody reconciliation");
         }
     }
@@ -298,13 +391,21 @@ contract EconomicHandler is Test {
         assertEq(actual.collateral, expected.collateral, "loan collateral");
     }
 
-    function modelEquity() private view returns (uint256 equity) {
-        equity = cash;
+    function modelEquity() private view returns (uint256) {
+        (, uint256 debt, uint256 impairment) = portfolio();
+        return cash + debt - impairment + min(reserve, impairment);
+    }
+
+    function portfolio() private view returns (uint256 principal, uint256 debt, uint256 impairment) {
         for (uint256 i; i < ACTORS; ++i) {
             Debt storage loan = accounts[i].loan;
             if (loan.id == 0) continue;
             (uint256 interest,) = project(loan);
-            equity += loan.principal + interest;
+            principal += loan.principal;
+            uint256 owed = loan.principal + interest;
+            debt += owed;
+            uint256 realizable = ceilDiv(loan.collateral * lastPrice * 100, 105 ether);
+            if (owed > realizable) impairment += owed - realizable;
         }
     }
 

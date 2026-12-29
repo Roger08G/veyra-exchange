@@ -174,7 +174,8 @@ contract RevenueCasesTest is AccountsCaseBase {
         uint256 id = seedLoan();
         fund(borrower, usd, 100e6);
         uint256 opening = v.retained(address(usd));
-        assertEq(opening, 10e6);
+        assertEq(opening, 8e6);
+        assertEq(v.reserve(), 2e6);
         vm.warp(block.timestamp + 365 days);
         assertEq(v.loan(id).interest, 80e6);
         assertEq(v.retained(address(usd)), opening);

@@ -72,11 +72,13 @@ contract PoolAndCreditCasesTest is VeyraFixture {
     }
 
     function testPoolUnitsRoundingCashAndAtomicity() public {
-        _pool(100);
-        // The whole pool is lent. Interest adds eight units after one year.
+        _pool(200);
         vm.prank(borrower);
         uint256 id = v.openLoan(100, 1 ether);
+        vm.prank(lp);
+        v.redeem(100);
         vm.warp(vm.getBlockTimestamp() + 365 days);
+        publish(2000e6);
         fund(liquidator, usd, 10);
         vm.startPrank(liquidator);
         vm.expectRevert(Pool.ZeroAmount.selector);
@@ -109,7 +111,7 @@ contract PoolAndCreditCasesTest is VeyraFixture {
         assertEq(v.equity(), 0);
     }
 
-    function testExitBeforeLossLeavesRemainingSharesExposed() public {
+    function testExitBeforeAndAfterLiquidationSharesTheSameMarkedLoss() public {
         _pool(1000e6);
         fund(liquidator, usd, 1000e6);
         vm.prank(liquidator);
@@ -118,24 +120,24 @@ contract PoolAndCreditCasesTest is VeyraFixture {
         uint256 id = v.openLoan(1000e6, 1 ether);
         publish(525e6);
         uint256 beforeExit = vm.snapshotState();
-        assertEq(v.equity(), 2000e6);
+        assertEq(v.equity(), 1502e6);
         vm.prank(lp);
-        assertEq(v.redeem(1000e6), 1000e6);
+        assertEq(v.redeem(1000e6), 751e6);
         fund(liquidator, usd, 500e6);
         vm.prank(liquidator);
         v.liquidate(id);
-        assertEq(v.equity(), 500e6);
+        assertEq(v.equity(), 751e6);
         vm.prank(liquidator);
-        assertEq(v.redeem(1000e6), 500e6);
-        assertEq(v.available(lp, address(usd)), 1000e6);
+        assertEq(v.redeem(1000e6), 751e6);
+        assertEq(v.available(lp, address(usd)), 751e6);
         assertTrue(vm.revertToState(beforeExit));
         fund(liquidator, usd, 500e6);
         vm.prank(liquidator);
         v.liquidate(id);
         vm.prank(lp);
-        assertEq(v.redeem(1000e6), 750e6);
+        assertEq(v.redeem(1000e6), 751e6);
         vm.prank(liquidator);
-        assertEq(v.redeem(1000e6), 750e6);
+        assertEq(v.redeem(1000e6), 751e6);
     }
 
     function testSyntheticInterestBoundaries() public {
@@ -151,7 +153,7 @@ contract PoolAndCreditCasesTest is VeyraFixture {
     }
 
     function testOpenUsesCurrentPriceCashCollateralAndWholeUnits() public {
-        _pool(1200e6);
+        _pool(2000e6);
         vm.startPrank(borrower);
         vm.expectRevert(Loans.InvalidLoanTerms.selector);
         v.openLoan(0, 1);
@@ -168,22 +170,22 @@ contract PoolAndCreditCasesTest is VeyraFixture {
         publish(2000e6);
         vm.prank(borrower);
         uint256 id = v.openLoan(1200e6 - 1, 1 ether);
-        assertEq(v.cash(), 1);
+        assertEq(v.cash(), 800e6 + 1);
         assertEq(v.loan(id).principal, 1200e6 - 1);
         assertEq(v.totalCollateral(), 1 ether);
         fund(liquidator, eth, 1 ether);
         vm.startPrank(liquidator);
         vm.expectRevert(Pool.InsufficientCash.selector);
-        v.openLoan(2, 1 ether);
+        v.openLoan(800e6 + 2, 1 ether);
         uint256 tiny = v.openLoan(1, 1 ether);
         assertEq(v.available(liquidator, address(usd)), 1);
         assertEq(v.loan(tiny).principal, 1);
         vm.stopPrank();
-        assertEq(v.cash(), 0);
+        assertEq(v.cash(), 800e6);
     }
 
     function testInterestFirstOneUnitAndRepaymentAtExecution() public {
-        _pool(1000e6);
+        _pool(2000e6);
         vm.prank(borrower);
         uint256 id = v.openLoan(1000e6, 1 ether);
         fund(borrower, usd, 90e6);
@@ -195,14 +197,14 @@ contract PoolAndCreditCasesTest is VeyraFixture {
         assertEq(v.loan(id).principal, 1000e6);
         v.repay(id, 80e6 - 1);
         assertEq(v.loan(id).interest, 0);
-        assertEq(v.equity(), 1080e6);
+        assertEq(v.equity(), 2080e6);
         v.repay(id, 1000e6 - 1);
         assertEq(v.loan(id).debt, 1);
         assertEq(v.totalCollateral(), 1 ether);
         assertEq(v.repayAll(id), 1);
         vm.stopPrank();
-        assertEq(v.cash(), 1080e6);
-        assertEq(v.retained(address(usd)), 10e6);
+        assertEq(v.cash(), 2080e6);
+        assertEq(v.retained(address(usd)), 8e6);
         assertEq(v.available(borrower, address(eth)), 1 ether);
     }
 
@@ -232,7 +234,7 @@ contract PoolAndCreditCasesTest is VeyraFixture {
     }
 
     function testWalletTokensCannotPayOrPledge() public {
-        _pool(1000e6);
+        _pool(2000e6);
         eth.mint(liquidator, 1 ether);
         vm.startPrank(liquidator);
         eth.approve(address(v), 1 ether);
@@ -280,7 +282,7 @@ contract PoolAndCreditCasesTest is VeyraFixture {
     }
 
     function testSyntheticAccountingFaultsRollbackAllLegs() public {
-        _pool(1000e6);
+        _pool(2000e6);
         fund(borrower, usd, 10e6);
         publish(2000e6);
         uint256 max = type(uint256).max;
@@ -294,7 +296,7 @@ contract PoolAndCreditCasesTest is VeyraFixture {
         assertEq(v.totalCollateral(), 0);
         assertEq(v.available(borrower, address(eth)), 1 ether);
         assertEq(v.available(borrower, address(usd)), 10e6);
-        assertEq(v.cash(), 1000e6);
+        assertEq(v.cash(), 2000e6);
         vm.store(address(v), retained, bytes32(0));
         vm.prank(borrower);
         uint256 id = v.openLoan(1000e6, 1 ether);
@@ -307,7 +309,7 @@ contract PoolAndCreditCasesTest is VeyraFixture {
         v.repayAll(id);
         vm.stopPrank();
         assertEq(v.loan(id).debt, 1000e6);
-        assertEq(v.cash(), 0);
+        assertEq(v.cash(), 1000e6);
         assertEq(v.available(borrower, address(usd)), 1000e6);
         fund(liquidator, usd, 500e6);
         publish(525e6);
@@ -316,7 +318,7 @@ contract PoolAndCreditCasesTest is VeyraFixture {
         v.liquidate(id);
         assertEq(v.activeLoan(borrower), id);
         assertEq(v.totalCollateral(), 1 ether);
-        assertEq(v.cash(), 0);
+        assertEq(v.cash(), 1000e6);
         assertEq(v.available(liquidator, address(usd)), 500e6);
         assertEq(v.available(liquidator, address(eth)), 0);
 
@@ -329,15 +331,15 @@ contract PoolAndCreditCasesTest is VeyraFixture {
         vm.prank(lp);
         vm.expectRevert(abi.encodeWithSignature("Panic(uint256)", 0x11));
         v.redeem(1);
-        assertEq(v.totalShares(), 1000e6);
-        assertEq(v.sharesOf(lp), 1000e6);
-        assertEq(v.cash(), 1000e6);
+        assertEq(v.totalShares(), 2000e6);
+        assertEq(v.sharesOf(lp), 2000e6);
+        assertEq(v.cash(), 2000e6);
     }
 
     function testNoPriceCannotOpenAndOneUnitShortCannotRepayAll() public {
-        fund(lp, usd, 1000e6);
+        fund(lp, usd, 2000e6);
         vm.prank(lp);
-        v.supply(1000e6);
+        v.supply(2000e6);
         fund(borrower, eth, 1 ether);
         vm.prank(borrower);
         vm.expectRevert(IMarketConfig.InvalidPrice.selector);
@@ -354,7 +356,7 @@ contract PoolAndCreditCasesTest is VeyraFixture {
     }
 
     function testUnfundedRepayAndLiquidationPreservePosition() public {
-        _pool(1000e6);
+        _pool(2000e6);
         vm.prank(borrower);
         uint256 id = v.openLoan(1000e6, 1 ether);
         vm.warp(vm.getBlockTimestamp() + 365 days);
@@ -374,11 +376,11 @@ contract PoolAndCreditCasesTest is VeyraFixture {
         assertEq(v.activeLoan(borrower), id);
         assertEq(v.loan(id).debt, 1080e6);
         assertEq(v.totalCollateral(), 1 ether);
-        assertEq(v.cash(), 0);
+        assertEq(v.cash(), 1000e6);
         fund(liquidator, usd, 1);
         vm.prank(liquidator);
         v.liquidate(id);
-        assertEq(v.cash(), 500e6);
+        assertEq(v.cash(), 1502e6);
         assertEq(v.available(liquidator, address(eth)), 1 ether);
         assertEq(v.loan(id).debt, 0);
         vm.prank(borrower);

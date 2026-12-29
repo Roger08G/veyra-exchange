@@ -51,7 +51,7 @@ contract MarketLifecycleTest is VeyraFixture {
         assertEq(v.repayAll(first), 520e6);
         assertEq(v.loan(first).status, 2);
         publish(630e6);
-        assertEq(v.equity(), 10140e6);
+        assertEq(v.equity(), 9664e6);
         vm.expectEmit(true, true, true, true, address(v));
         emit ILiquidations.Liquidated(
             second, liquidator, secondBorrower, 1080e6, 600e6, 80e6, 520e6, 480e6, 1 ether, 0, 630e6
@@ -61,23 +61,23 @@ contract MarketLifecycleTest is VeyraFixture {
         assertEq(v.loan(second).status, 3);
         assertEq(v.activeLoanCount(), 0);
         assertEq(v.totalCollateral(), 0);
-        assertEq(v.cash(), 9660e6);
-        assertEq(v.equity(), 9660e6);
+        assertEq(v.cash(), 9664e6);
+        assertEq(v.equity(), 9664e6);
         assertEq(v.totalShares(), 10000e6);
         vm.prank(lp);
-        assertEq(v.redeem(5000e6), 4830e6);
+        assertEq(v.redeem(5000e6), 4832e6);
         vm.prank(secondLp);
-        assertEq(v.redeem(5000e6), 4830e6);
+        assertEq(v.redeem(5000e6), 4832e6);
         assertEq(usd.balanceOf(address(v)), 10780e6);
         assertEq(eth.balanceOf(address(v)), 2 ether);
-        assertEq(v.retained(address(usd)), 30.2e6);
+        assertEq(v.retained(address(usd)), 26.2e6);
         vm.prank(treasury);
-        v.withdrawRevenue(address(usd), 30.2e6);
+        v.withdrawRevenue(address(usd), 26.2e6);
 
         vm.prank(lp);
-        v.withdraw(address(usd), 4830e6);
+        v.withdraw(address(usd), 4832e6);
         vm.prank(secondLp);
-        v.withdraw(address(usd), 4830e6);
+        v.withdraw(address(usd), 4832e6);
         vm.prank(secondBorrower);
         v.withdraw(address(usd), 990e6);
         vm.prank(recipient);
@@ -86,14 +86,14 @@ contract MarketLifecycleTest is VeyraFixture {
         v.withdraw(address(eth), 1 ether);
         vm.prank(liquidator);
         v.withdraw(address(eth), 1 ether);
-        assertEq(usd.balanceOf(lp), 4825.17e6);
-        assertEq(usd.balanceOf(secondLp), 4825.17e6);
+        assertEq(usd.balanceOf(lp), 4827.168e6);
+        assertEq(usd.balanceOf(secondLp), 4827.168e6);
         assertEq(usd.balanceOf(secondBorrower), 989.01e6);
         assertEq(usd.balanceOf(recipient), 99.7002e6);
         assertEq(eth.balanceOf(borrower), 0.999 ether);
         assertEq(eth.balanceOf(liquidator), 0.999 ether);
         vm.startPrank(treasury);
-        v.withdrawRevenue(address(usd), 10.7498e6);
+        v.withdrawRevenue(address(usd), 10.7538e6);
         v.withdrawRevenue(address(eth), 0.002 ether);
         vm.stopPrank();
         assertEq(usd.balanceOf(address(v)), 0);
@@ -106,7 +106,7 @@ contract MarketLifecycleTest is VeyraFixture {
     }
 
     function test_LiquidationReturnsSurplusToBorrower() public {
-        _provide(lp, 1600e6);
+        _provide(lp, 2000e6);
         fund(liquidator, usd, 1600e6);
         fund(borrower, eth, 1 ether);
         publish(3000e6);
@@ -121,13 +121,13 @@ contract MarketLifecycleTest is VeyraFixture {
         v.liquidate(id);
         assertEq(v.available(borrower, address(eth)), 0.16 ether);
         assertEq(v.available(liquidator, address(eth)), 0.84 ether);
-        assertEq(v.cash(), 1600e6);
-        assertEq(v.equity(), 1600e6);
-        assertEq(v.retained(address(usd)), 16e6);
+        assertEq(v.cash(), 2000e6);
+        assertEq(v.equity(), 2000e6);
+        assertEq(v.retained(address(usd)), 12.8e6);
     }
 
     function test_PaidTermsSurviveExpiryAndManualRenewals() public {
-        _provide(lp, 1000e6);
+        _provide(lp, 2000e6);
         fund(borrower, eth, 1 ether);
         fund(borrower, usd, 230e6);
         uint256 start = vm.getBlockTimestamp();
@@ -152,8 +152,8 @@ contract MarketLifecycleTest is VeyraFixture {
         assertEq(v.renew(), start + 91 days);
         vm.warp(start + 365 days);
         ILoans.LoanView memory position = v.loan(id);
-        assertEq(position.debt, 1050e6);
-        assertEq(position.annualRateBps, 500);
+        assertEq(position.debt, 1080e6);
+        assertEq(position.annualRateBps, 800);
         assertEq(position.openingFeeBps, 50);
     }
 }

@@ -28,7 +28,7 @@ contract AccountingInvariantTest is VeyraFixture {
         handler.open(2, 1 ether, 1_000e6);
         handler.open(3, 1 ether, 1_000e6);
 
-        bytes4[] memory selectors = new bytes4[](13);
+        bytes4[] memory selectors = new bytes4[](15);
         selectors[0] = handler.deposit.selector;
         selectors[1] = handler.withdraw.selector;
         selectors[2] = handler.donate.selector;
@@ -42,6 +42,8 @@ contract AccountingInvariantTest is VeyraFixture {
         selectors[10] = handler.repayLoan.selector;
         selectors[11] = handler.liquidateLoan.selector;
         selectors[12] = handler.withdrawRevenue.selector;
+        selectors[13] = handler.supportPool.selector;
+        selectors[14] = handler.manageQueue.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
         targetContract(address(handler));
     }
@@ -49,6 +51,22 @@ contract AccountingInvariantTest is VeyraFixture {
     // EC-01 / INV-01, INV-02; EC-04 / INV-01, INV-09; EC-06 / INV-01; EC-08 / INV-03.
     function invariant_CustodyPositionsAndEquityMatchIndependentModel() public view {
         handler.assertModel();
+    }
+
+    function testModelQueuesWhileIlliquidAndSettlesAfterRepayments() public {
+        handler.redeemLiquidity(0, 0);
+        handler.redeemLiquidity(1, 0);
+        handler.supplyLiquidity(4, 100e6);
+        handler.redeemLiquidity(4, 0);
+        handler.assertModel();
+        handler.manageQueue(1, true);
+        handler.assertModel();
+        handler.repayLoan(2, 0);
+        handler.repayLoan(3, 0);
+        handler.manageQueue(3, false);
+        handler.assertModel();
+        assertEq(v.totalShares(), 100e6);
+        assertEq(v.available(makeAddr("secondLP"), address(usd)), 5000e6);
     }
 
     function testModelFollowsBothClosuresAndFinalTreasuryOutflows() public {

@@ -20,7 +20,7 @@ contract PaymentPlanCasesTest is AccountsCaseBase {
             assertEq(withdrawal, paid ? 5 : 10);
             assertEq(payment, paid ? 5 : 20);
             assertEq(opening, paid ? 50 : 100);
-            assertEq(annual, paid ? 500 : 800);
+            assertEq(annual, 800);
             assertEq(Accounts.fee(gross, withdrawal), gross / (paid ? 2_000 : 1_000));
             assertEq(Accounts.fee(gross, payment), gross / (paid ? 2_000 : 500));
             assertLt(Accounts.fee(gross, withdrawal), gross);

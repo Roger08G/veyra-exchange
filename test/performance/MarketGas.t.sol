@@ -41,7 +41,7 @@ contract MarketGasTest is GasFixture {
         vm.prank(borrower);
         loanId = v.openLoan(1_000e6, 1 ether);
         vm.warp(block.timestamp + 365 days);
-        publish(630e6);
+        publish(2000e6);
     }
 
     function testGasDeposit() public {
@@ -87,6 +87,7 @@ contract MarketGasTest is GasFixture {
     }
 
     function testGasLiquidate() public {
+        publish(630e6);
         coldMarket();
         vm.prank(liquidator);
         v.liquidate(loanId);
@@ -127,13 +128,14 @@ abstract contract FundValuationGasTest is GasFixture {
             v.openLoan(10e6, 1 ether);
         }
         vm.warp(block.timestamp + 365 days);
+        publish(2000e6);
     }
 
     function testGasEquity() public {
         (uint256 active,) = marketSize();
         coldMarket();
         uint256 equity = v.equity();
-        checkGas("equity", 6_000 + active * 17_000);
+        checkGas("equity", 14_000 + active * 22_000);
         assertEq(equity, 10_000e6 + active * 800_000);
     }
 
@@ -142,7 +144,7 @@ abstract contract FundValuationGasTest is GasFixture {
         coldMarket();
         vm.prank(lp);
         v.supply(100e6);
-        checkGas("supply", 72_000 + active * 17_000);
+        checkGas("supply", 90_000 + active * 22_000);
     }
 
     function testGasRedeem() public {
@@ -150,7 +152,7 @@ abstract contract FundValuationGasTest is GasFixture {
         coldMarket();
         vm.prank(lp);
         v.redeem(100e6);
-        checkGas("redeem", 72_000 + active * 17_000);
+        checkGas("redeem", 90_000 + active * 22_000);
     }
 }
 
@@ -169,6 +171,20 @@ contract MarketGas1 is FundValuationGasTest {
 contract MarketGas10 is FundValuationGasTest {
     function marketSize() internal pure override returns (uint256, uint256) {
         return (10, 0);
+    }
+}
+
+contract MarketGas99 is FundValuationGasTest {
+    function marketSize() internal pure override returns (uint256, uint256) {
+        return (99, 0);
+    }
+
+    function testGasOpenLastSlot() public {
+        fund(borrower, eth, 1 ether);
+        coldMarket();
+        vm.prank(borrower);
+        v.openLoanBounded(10e6, 1 ether, 800);
+        checkGas("lastSlot", 390_000 + 99 * 22_000);
     }
 }
 

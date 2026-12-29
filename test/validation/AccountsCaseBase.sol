@@ -11,7 +11,17 @@ abstract contract AccountsCaseBase is VeyraFixture {
     function stateDigest() internal view returns (bytes32 digest) {
         address[4] memory subjects = [borrower, lp, liquidator, treasury];
         IERC20[2] memory assets = [IERC20(address(usd)), IERC20(address(eth))];
-        digest = keccak256(abi.encode(v.cash(), v.equity(), v.totalShares(), v.totalCollateral(), v.activeLoanCount()));
+        digest = keccak256(
+            abi.encode(
+                v.cash(),
+                v.equity(),
+                v.totalShares(),
+                v.totalCollateral(),
+                v.activeLoanCount(),
+                v.reserve(),
+                v.uncoveredLoss()
+            )
+        );
         for (uint256 t; t < assets.length; ++t) {
             IERC20 asset = assets[t];
             digest = keccak256(
