@@ -1,0 +1,2 @@
+# Foundry compares formatted Solidity with LF on every supported platform.
+*.sol text eol=lf
