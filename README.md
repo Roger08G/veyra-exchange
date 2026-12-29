@@ -10,7 +10,7 @@
 
 Veyra es una plataforma financiera basada en contratos inteligentes EVM que integra cuentas, pagos y préstamos con garantía. Gestiona los fondos, las deudas, las comisiones y las pérdidas mediante reglas económicas explícitas.
 
-## Alcance del MVP — `v0.1.0`
+## Alcance del protocolo — `v0.2.0`
 
 - **Entorno:** despliegue local en Anvil, con precios simulados y configurables para valorar las garantías.
 - **Activos:** MockUSD (6 decimales) para pagos, cuotas, liquidez y deuda. MockETH (18 decimales) sirve de garantía. Las cuentas admiten depósitos y retiradas de ambos.
@@ -18,19 +18,19 @@ Veyra es una plataforma financiera basada en contratos inteligentes EVM que inte
 - **Cuentas:** depósitos y retiradas, manteniendo los saldos disponibles para pagos separados del capital aportado al fondo de liquidez.
 - **Pagos:** transferencias individuales entre cuentas, con comisiones según el plan vigente del emisor y registro de cada operación.
 - **Planes:** un plan básico y uno de pago con duración fija, caducidad y renovación manual.
-- **Liquidez:** aportaciones al fondo a cambio de participaciones y retiradas según el valor de estas y la liquidez disponible.
-- **Préstamos:** un máximo de un préstamo activo por cuenta, respaldado por una garantía bloqueada y limitado por su valor. La tasa de interés y la comisión de apertura quedarán fijadas al abrirlo, según el plan vigente.
+- **Liquidez:** aportaciones al fondo a cambio de participaciones y retiradas según el valor de estas y la liquidez disponible. Una cola por orden de solicitud permite esperar a que haya caja.
+- **Préstamos:** un máximo de un préstamo activo por cuenta, respaldado por una garantía bloqueada y limitado por su valor. Al abrir se fija una tasa anual del 8 % al 14 % según la utilización y una comisión según el plan. El mercado permite hasta 100 000 MockUSD por préstamo y un millón de principal total.
 - **Intereses y devolución:** interés simple sobre el principal pendiente, devoluciones parciales o totales y liberación de la garantía restante al saldar la deuda.
-- **Liquidaciones y pérdidas:** liquidación de posiciones que incumplan el umbral de garantía. La deuda incobrable reducirá el patrimonio del fondo y el valor de sus participaciones.
+- **Liquidaciones y pérdidas:** liquidación de posiciones que incumplan el umbral de garantía. Se descuenta el deterioro antes del cierre. Una reserva recibe el 20 % de cada comisión de apertura y cubre las pérdidas antes que los proveedores. Se admiten dotaciones y recapitalizaciones voluntarias.
 - **Ingresos del protocolo:** contabilización y retirada de comisiones y cuotas ya cobradas, separadas de los saldos de las cuentas y del patrimonio del fondo.
 
 ## Instancia privada de simulación
 
-Sobre el MVP, el mercado persistente de Anvil admite hasta 100 préstamos activos. El oráculo publica el precio, el guardián o el administrador pueden detener nuevas aperturas y la tesorería retira sus ingresos. El monitor compara reservas, deudas y garantías en el mismo bloque. El ensayo operativo restaura una copia con una posición abierta y comprueba que puede saldarse.
+El mercado persistente de Anvil admite hasta 100 préstamos activos. El oráculo publica el precio, el guardián o el administrador pueden detener nuevas aperturas y la tesorería retira sus ingresos. El monitor compara reservas, deudas y garantías en el mismo bloque. El ensayo operativo restaura una copia con una posición abierta y comprueba que puede saldarse.
 
 ## Economía
 
-La aceptación local recorre un pago, una suscripción, dos aportaciones, un préstamo devuelto, otro liquidado con pérdida y los reembolsos y retiradas hasta vaciar la custodia. Una segunda instancia comprueba la devolución del sobrante de garantía al prestatario.
+La aceptación local recorre un pago, una suscripción, dos aportaciones, un préstamo devuelto, otro liquidado con pérdida y los reembolsos y retiradas hasta vaciar la custodia. Una segunda instancia comprueba la devolución del sobrante de garantía al prestatario. El [ensayo de solvencia](./script/verify/solvency.py) comprueba la cola, la reserva y la recapitalización.
 
 > [Cadenas económicas y configuración de referencia](./docs/economic.md) · [Tokens](./docs/tokens.md)
 
@@ -40,12 +40,12 @@ La [arquitectura de integración del MVP](./docs/arquitectura.md) define la cust
 
 ## Despliegue
 
-Necesitas Forge, Cast y Anvil 1.8.3 en el PATH y Python 3.10 o superior. Descarga `veyra-v0.1.0.zip` de la release. Incluye `lib/forge-std` en la revisión que fija el proyecto. También puedes obtener la misma revisión con Git. [Release v0.1.0](https://github.com/Roger08G/veyra-exchange/releases/tag/v0.1.0)
+Necesitas Forge, Cast y Anvil 1.8.3 en el PATH y Python 3.10 o superior. Descarga `veyra-v0.2.0.zip` de la release. Incluye `lib/forge-std` en la revisión que fija el proyecto. También puedes obtener la misma revisión con Git. [Release v0.2.0](https://github.com/Roger08G/veyra-exchange/releases/tag/v0.2.0)
 
 ```sh
 git clone https://github.com/Roger08G/veyra-exchange.git veyra
 cd veyra
-git switch --detach refs/tags/v0.1.0
+git switch --detach refs/tags/v0.2.0
 git submodule update --init --recursive
 ```
 
@@ -53,16 +53,17 @@ Desde la raíz de Veyra, ejecuta la aceptación para probar el mercado completo:
 
 ```sh
 python script/verify/acceptance.py
+python script/verify/solvency.py
 ```
 
-La aceptación despliega el mercado y los dos tokens en cuatro instancias efímeras y guarda los informes en `cache/acceptance/`. Para operar en una instancia persistente, crea un directorio de datos nuevo y arranca el supervisor:
+La aceptación despliega el mercado y los dos tokens en cuatro instancias efímeras y guarda los informes en `cache/acceptance/`. El ensayo adicional genera `cache/solvency/report.json`. Para usar v0.2.0 crea una instancia nueva. Los checkpoints de v0.1.0 conservan los contratos anteriores y no se migran.
 
 ```sh
-python script/ops/instance.py init --home ../veyra-local
-python script/ops/instance.py start --home ../veyra-local --port 8545
+python script/ops/instance.py init --home ../veyra-020
+python script/ops/instance.py start --home ../veyra-020 --port 8545
 ```
 
-El RPC escucha en `127.0.0.1`. Desde otra terminal, consulta el estado con `python script/ops/monitor.py --home ../veyra-local`. El manifiesto `instance.json` registra las direcciones y cuentas de prueba.
+El RPC escucha en `127.0.0.1`. Desde otra terminal, consulta el estado con `python script/ops/monitor.py --home ../veyra-020`. El manifiesto `instance.json` registra las direcciones y cuentas de prueba.
 
 > [Despliegue y aceptación](./docs/deploy.md) · [Instancia persistente y recuperación](./docs/operacion.md) · [Monitor e incidentes](./docs/incidentes.md)
 
