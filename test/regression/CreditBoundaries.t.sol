@@ -70,7 +70,12 @@ contract CreditBoundariesTest is VeyraFixture {
         publish(1600e6 - 1);
         vm.prank(liquidator);
         v.liquidate(id);
-        assertEq(v.activeLoanCount(), 0);
+        assertEq(v.activeLoanCount(), 1);
+        assertEq(v.loan(id).debt, 600e6);
+        assertGe(v.riskEngine().preview(id).healthBps, 10_000);
+        vm.prank(liquidator);
+        vm.expectRevert(Loans.NotLiquidatable.selector);
+        v.liquidate(id);
     }
 
     function test_StaleOracleDoesNotBlockRepaymentOrAllowLiquidation() public {

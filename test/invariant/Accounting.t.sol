@@ -28,7 +28,7 @@ contract AccountingInvariantTest is VeyraFixture {
         handler.open(2, 1 ether, 1_000e6);
         handler.open(3, 1 ether, 1_000e6);
 
-        bytes4[] memory selectors = new bytes4[](16);
+        bytes4[] memory selectors = new bytes4[](17);
         selectors[0] = handler.deposit.selector;
         selectors[1] = handler.withdraw.selector;
         selectors[2] = handler.donate.selector;
@@ -45,12 +45,24 @@ contract AccountingInvariantTest is VeyraFixture {
         selectors[13] = handler.supportPool.selector;
         selectors[14] = handler.manageQueue.selector;
         selectors[15] = handler.prepareWindow.selector;
+        selectors[16] = handler.adjustPledge.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
         targetContract(address(handler));
     }
 
     // EC-01 / INV-01, INV-02; EC-04 / INV-01, INV-09; EC-06 / INV-01; EC-08 / INV-03.
     function invariant_CustodyPositionsAndEquityMatchIndependentModel() public view {
+        handler.assertModel();
+    }
+
+    function testModelTracksCollateralChangesAndBothLiquidationPaths() public {
+        handler.adjustPledge(2, 1 ether, true);
+        handler.adjustPledge(2, 1 ether, false);
+        handler.liquidateLoan(2, 0, 1250e6);
+        assertEq(v.activeLoanCount(), 2);
+        handler.assertModel();
+        handler.liquidateLoan(2, 0, 630e6);
+        assertEq(v.activeLoanCount(), 1);
         handler.assertModel();
     }
 

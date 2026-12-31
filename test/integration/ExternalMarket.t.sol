@@ -52,8 +52,11 @@ contract ExternalMarketTest is ExternalFixture {
         v.refreshPrice();
         vm.prank(LIQUIDATOR);
         v.liquidate(id);
-        assertEq(v.available(LIQUIDATOR, address(collateral)), 77_000_001);
-        assertEq(v.available(BORROWER, address(collateral)), 22_999_999);
+        assertEq(v.available(LIQUIDATOR, address(collateral)), 38_500_001);
+        assertEq(v.loan(id).collateral, 61_499_999);
+        assertEq(v.loan(id).debt, 350e18);
+        assertEq(v.available(BORROWER, address(collateral)), 0);
+        assertGe(v.riskEngine().preview(id).healthBps, 10_000);
         assertEq(v.uncoveredLoss(), 0);
     }
 

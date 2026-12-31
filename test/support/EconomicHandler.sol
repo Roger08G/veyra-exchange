@@ -261,6 +261,55 @@ contract EconomicHandler is Test {
         cash += amount;
     }
 
+    function adjustPledge(uint256 actorSeed, uint256 amountSeed, bool add) external {
+        uint256 i = activeBorrower(actorSeed);
+        if (i == ACTORS) return;
+        ModelAccount storage a = accounts[i];
+        if (add) {
+            uint256 amount = sized(amountSeed, a.available[1]);
+            if (amount == 0) return;
+            vm.prank(actors[i]);
+            market.addCollateral(a.loan.id, amount);
+            a.available[1] -= amount;
+            a.loan.collateral += amount;
+        } else {
+            (uint256 interest,) = project(a.loan);
+            uint256 needed = ceilDiv((a.loan.principal + interest) * 100 ether, lastPrice * 60);
+            if (a.loan.collateral <= needed) return;
+            if (block.timestamp - publishedAt > 3600) publish(lastPrice);
+            uint256 amount = sized(amountSeed, a.loan.collateral - needed);
+            vm.prank(actors[i]);
+            market.removeCollateral(a.loan.id, amount);
+            a.available[1] += amount;
+            a.loan.collateral -= amount;
+        }
+    }
+
+    function tryPartial(uint256 i, uint256 j, uint256 price, uint256 debt) private returns (bool) {
+        if (debt < 2e6) return false;
+        Debt storage loan = accounts[i].loan;
+        uint256 amount = debt / 2;
+        uint256 award = ceilDiv(amount * 105 ether, price * 100);
+        if (award >= loan.collateral || (loan.collateral - award) * price * 75 < (debt - amount) * 100 ether) {
+            return false;
+        }
+        if (accounts[j].available[0] < amount) return true;
+        publish(price);
+        vm.prank(actors[j]);
+        market.liquidate(loan.id);
+        (uint256 interest, uint256 carry) = project(loan);
+        uint256 paid = min(interest, amount);
+        loan.interest = interest - paid;
+        loan.principal -= amount - paid;
+        loan.timestamp = block.timestamp;
+        loan.carry = carry;
+        loan.collateral -= award;
+        accounts[j].available[0] -= amount;
+        accounts[j].available[1] += award;
+        cash += amount;
+        return true;
+    }
+
     function liquidateLoan(uint256 actorSeed, uint256 liquidatorSeed, uint256 priceSeed) external {
         uint256 i = activeBorrower(actorSeed);
         if (i == ACTORS) return;
@@ -272,7 +321,7 @@ contract EconomicHandler is Test {
         // Largest price strictly below solvency at the current debt, even in the one-unit case.
         uint256 priceLimit = (debt * 1 ether * 100 - 1) / (collateral * 75);
         uint256 price = sized(priceSeed, min(priceLimit, 4_000e6));
-        if (price == 0) return;
+        if (price == 0 || tryPartial(i, j, price, debt)) return;
         uint256 repaid = min(debt, ceilDiv(collateral * price * 100, 105 ether));
         if (accounts[j].available[0] < repaid) return;
         uint256 seized = min(collateral, ceilDiv(repaid * 105 ether, price * 100));

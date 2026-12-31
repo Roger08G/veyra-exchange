@@ -112,15 +112,15 @@ contract MarketLifecycleTest is VeyraFixture {
         publish(3000e6);
         vm.prank(borrower);
         uint256 id = v.openLoan(1600e6, 1 ether);
-        publish(2000e6);
+        publish(1750e6);
         vm.expectEmit(true, true, true, true, address(v));
         emit ILiquidations.Liquidated(
-            id, liquidator, borrower, 1600e6, 1600e6, 0, 1600e6, 0, 0.84 ether, 0.16 ether, 2000e6
+            id, liquidator, borrower, 1600e6, 1600e6, 0, 1600e6, 0, 0.96 ether, 0.04 ether, 1750e6
         );
         vm.prank(liquidator);
         v.liquidate(id);
-        assertEq(v.available(borrower, address(eth)), 0.16 ether);
-        assertEq(v.available(liquidator, address(eth)), 0.84 ether);
+        assertEq(v.available(borrower, address(eth)), 0.04 ether);
+        assertEq(v.available(liquidator, address(eth)), 0.96 ether);
         assertEq(v.cash(), 2000e6);
         assertEq(v.equity(), 2000e6);
         assertEq(v.retained(address(usd)), 12.8e6);

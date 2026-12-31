@@ -23,6 +23,8 @@ contract SharedGuardTest is VeyraFixture {
         vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
         v.resumeOpenings();
         vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
+        v.setLiquidationsPaused(true);
+        vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
         v.setEnabled(address(usd), false);
         vm.stopPrank();
         vm.prank(treasury);
@@ -66,6 +68,12 @@ contract SharedGuardTest is VeyraFixture {
         v.repayAll(1);
         vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
         v.liquidate(1);
+        vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
+        v.liquidateBounded(1, 1000e6, 1, block.timestamp);
+        vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
+        v.addCollateral(1, 1);
+        vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
+        v.removeCollateral(1, 1);
         vm.stopPrank();
     }
 }
