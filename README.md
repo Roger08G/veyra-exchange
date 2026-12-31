@@ -10,7 +10,13 @@
 
 Veyra es una plataforma financiera basada en contratos inteligentes EVM que integra cuentas, pagos y préstamos con garantía. Gestiona los fondos, las deudas, las comisiones y las pérdidas mediante reglas económicas explícitas.
 
-## Alcance del protocolo — `v0.3.0`
+## Alcance del protocolo — `v0.4.0`
+
+**Activos externos, oráculos y configuración de mercados.** Cada despliegue configura una pareja de ERC-20 de 6 a 18 decimales, un fondo aislado y sus parámetros de riesgo. El precio puede venir de una fuente directa o de dos fuentes con una moneda común. Los límites quedan fijados al desplegar. [Guía de configuración y operación](./docs/mercados.md)
+
+Para probar el mercado externo con contratos locales independientes, ejecuta `python script/verify/external_market.py` desde la raíz. El informe queda en `cache/external/report.json`. La versión está destinada a simulaciones en Anvil con activos de prueba.
+
+### Mercado de referencia
 
 - **Entorno:** despliegue local en Anvil, con precios simulados y configurables para valorar las garantías.
 - **Activos:** MockUSD (6 decimales) para pagos, cuotas, liquidez y deuda. MockETH (18 decimales) sirve de garantía. Las cuentas admiten depósitos y retiradas de ambos.
@@ -40,12 +46,12 @@ La [arquitectura de integración de Veyra](./docs/arquitectura.md) define la cus
 
 ## Despliegue
 
-Necesitas Forge, Cast y Anvil 1.8.3 en el PATH y Python 3.10 o superior. Descarga `veyra-v0.3.0.zip` de la release. Incluye `lib/forge-std` en la revisión que fija el proyecto. También puedes obtener la misma revisión con Git. [Release v0.3.0](https://github.com/Roger08G/veyra-exchange/releases/tag/v0.3.0)
+Necesitas Forge, Cast y Anvil 1.8.3 en el PATH y Python 3.10 o superior. Descarga `veyra-v0.4.0.zip` de la release. Incluye `lib/forge-std` en la revisión que fija el proyecto. También puedes obtener la misma revisión con Git. [Release v0.4.0](https://github.com/Roger08G/veyra-exchange/releases/tag/v0.4.0)
 
 ```sh
 git clone https://github.com/Roger08G/veyra-exchange.git veyra
 cd veyra
-git switch --detach refs/tags/v0.3.0
+git switch --detach refs/tags/v0.4.0
 git submodule update --init --recursive
 ```
 
@@ -54,21 +60,22 @@ Desde la raíz de Veyra, ejecuta la aceptación para probar el mercado completo:
 ```sh
 python script/verify/acceptance.py
 python script/verify/solvency.py
+python script/verify/external_market.py
 ```
 
-La aceptación despliega el mercado y los dos tokens en cuatro instancias efímeras y guarda los informes en `cache/acceptance/`. El ensayo adicional genera `cache/solvency/report.json`. Para usar v0.3.0 crea una instancia nueva. Los checkpoints de v0.1.0 y v0.2.0 conservan los contratos anteriores y no se migran.
+La aceptación despliega el mercado y los dos tokens en cuatro instancias efímeras y guarda los informes en `cache/acceptance/`. El ensayo adicional genera `cache/solvency/report.json`. Para usar v0.4.0 crea una instancia nueva. Los checkpoints de v0.1.0, v0.2.0 y v0.3.0 conservan los contratos anteriores y no se migran.
 
 ```sh
-python script/ops/instance.py init --home ../veyra-030
-python script/ops/instance.py start --home ../veyra-030 --port 8545
+python script/ops/instance.py init --home ../veyra-040
+python script/ops/instance.py start --home ../veyra-040 --port 8545
 ```
 
-El RPC escucha en `127.0.0.1`. Desde otra terminal, consulta el estado con `python script/ops/monitor.py --home ../veyra-030`. El manifiesto `instance.json` registra las direcciones y cuentas de prueba.
+El RPC escucha en `127.0.0.1`. Desde otra terminal, consulta el estado con `python script/ops/monitor.py --home ../veyra-040`. El manifiesto `instance.json` registra las direcciones y cuentas de prueba.
 
 **Con más de ocho préstamos**, mantén este proceso en una terminal adicional. Prepara la valoración del minuto actual y del siguiente en lotes de hasta 64 posiciones. Usa la cuenta local de prueba `payer`. Cualquier cuenta puede ejecutar la sincronización.
 
 ```sh
-python script/ops/sync_portfolio.py --home ../veyra-030 --port 8545 --watch 10
+python script/ops/sync_portfolio.py --home ../veyra-040 --port 8545 --watch 10
 ```
 
 Al cambiar el precio hay que recalcular la valoración. Mientras esté incompleta, las aperturas y operaciones del fondo que dependen de ella esperan. Las devoluciones, la cancelación de turnos y las liquidaciones con precio vigente siguen disponibles. Para reproducir la prueba aislada de 1 000 préstamos, ejecuta `python script/verify/capacity.py`.
