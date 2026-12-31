@@ -22,7 +22,8 @@ interface ISolvency {
             uint256 reserveBps
         );
     /// @notice Uses the last published price even if stale. Check priceUpdatedAt before quoting trades.
-    /// @dev The single reserve covers aggregate impairment once. Net equity excludes its unused balance.
+    /// @dev A large portfolio requires the current window to be complete (see IPortfolio).
+    ///      The single reserve covers aggregate impairment once. Net equity excludes its unused balance.
     function riskSnapshot()
         external
         view

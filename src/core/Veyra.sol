@@ -7,6 +7,7 @@ import {Accounts} from "../modules/Accounts.sol";
 import {Loans} from "../modules/Loans.sol";
 import {Redemptions} from "../modules/Redemptions.sol";
 import {Risk} from "../modules/Risk.sol";
+import {Portfolio} from "../modules/Portfolio.sol";
 import {Pool} from "../modules/Pool.sol";
 import {MarketPrice} from "../modules/MarketPrice.sol";
 import {Access} from "../security/Access.sol";
@@ -16,6 +17,7 @@ import {ReentrancyGuard} from "../security/ReentrancyGuard.sol";
 contract Veyra is IVeyra, ReentrancyGuard {
     using Accounts for Accounts.State;
     using Loans for Loans.State;
+    using Portfolio for Portfolio.State;
     using Pool for Pool.State;
     using Redemptions for Redemptions.State;
     using MarketPrice for MarketPrice.Quote;
@@ -34,6 +36,7 @@ contract Veyra is IVeyra, ReentrancyGuard {
     Pool.State private pool;
     MarketPrice.Quote private quote;
     Redemptions.State private queue;
+    Portfolio.State private portfolio;
 
     constructor(address usd_, address eth_, address admin_, address oracle_, address guardian_, address treasury_) {
         if (usd_ == eth_ || usd_.code.length == 0 || eth_.code.length == 0) revert InvalidConfiguration();
@@ -74,6 +77,7 @@ contract Veyra is IVeyra, ReentrancyGuard {
 
     function publishPrice(uint256 value) external nonReentrant {
         Access.requireCaller(oracle);
+        if (quote.value != value) portfolio.invalidate();
         quote.publish(value);
         emit PricePublished(value, block.timestamp);
     }
@@ -232,7 +236,7 @@ contract Veyra is IVeyra, ReentrancyGuard {
         view
         returns (uint256 principal, uint256 debt, uint256 impairment, uint256 covered, uint256 netEquity)
     {
-        (principal, debt, impairment) = loans.valuation(quote.value);
+        (principal, debt, impairment) = portfolio.value(loans, quote.value);
         covered = impairment < pool.reserve ? impairment : pool.reserve;
         netEquity = pool.cash + (debt - (impairment - covered));
     }
@@ -362,6 +366,7 @@ contract Veyra is IVeyra, ReentrancyGuard {
         if (annualBps > maxAnnualBps) revert Risk.RateLimitExceeded();
         (,, uint256 openingBps,) = Accounts.terms(ledger.isPaid(msg.sender));
         id = loans.open(msg.sender, principal, collateral, quote.value, annualBps, openingBps);
+        portfolio.opened(loans, id, quote.value);
         uint256 fee = Accounts.fee(principal, openingBps);
         pool.lend(principal);
         ledger.debit(msg.sender, eth, collateral);
@@ -383,7 +388,10 @@ contract Veyra is IVeyra, ReentrancyGuard {
 
     function _repay(uint256 id, uint256 requested, bool full) private returns (uint256 amount) {
         _requireMarket();
+        Loans.Projection memory old = Loans.projection(loans.positions[id]);
+        uint256 index = loans.activeIndex[id];
         (uint256 interestPaid, uint256 principalPaid, uint256 released) = loans.repay(msg.sender, id, requested, full);
+        portfolio.changed(loans, id, index, old);
         amount = interestPaid + principalPaid;
         ledger.debit(msg.sender, usd, amount);
         pool.collect(amount);
@@ -394,7 +402,10 @@ contract Veyra is IVeyra, ReentrancyGuard {
     function liquidate(uint256 id) external nonReentrant {
         _requireMarket();
         uint256 executionPrice = quote.current();
+        Loans.Projection memory old = Loans.projection(loans.positions[id]);
+        uint256 index = loans.activeIndex[id];
         Loans.Settlement memory result = loans.liquidate(msg.sender, id, executionPrice);
+        portfolio.changed(loans, id, index, old);
         ledger.debit(msg.sender, usd, result.repaid);
         pool.collect(result.repaid);
         if (result.badDebt != 0) {
@@ -416,6 +427,53 @@ contract Veyra is IVeyra, ReentrancyGuard {
             result.returnedCollateral,
             executionPrice
         );
+    }
+
+    function portfolioTotals() external view returns (uint256 principal, uint256 annualWeight) {
+        return (portfolio.principal, portfolio.annualWeight);
+    }
+
+    function portfolioParameters()
+        external
+        pure
+        returns (uint256 windowSeconds, uint256 batchLimit, uint256 directLimit)
+    {
+        return (Portfolio.WINDOW, Portfolio.BATCH, Portfolio.DIRECT);
+    }
+
+    function portfolioStatus(bool next)
+        external
+        view
+        returns (uint256 windowStart, uint256 processed, uint256 required, bool complete)
+    {
+        windowStart = Portfolio.startOf(next);
+        processed = portfolio.status(windowStart);
+        required = loans.activeIds.length;
+        complete = processed == required;
+    }
+
+    function syncPortfolio(bool next, uint256 limit) external nonReentrant returns (uint256 processed, bool complete) {
+        uint256 start = Portfolio.startOf(next);
+        processed = portfolio.sync(loans, quote.value, start, limit);
+        uint256 required = loans.activeIds.length;
+        complete = processed == required;
+        emit PortfolioSynced(start, quote.value, processed, required);
+    }
+
+    function portfolioPage(uint256 offset, uint256 limit) external view returns (PositionSummary[] memory page) {
+        Portfolio.checkLimit(limit);
+        uint256 count = loans.activeIds.length;
+        uint256 length = offset < count ? count - offset : 0;
+        if (length > limit) length = limit;
+        page = new PositionSummary[](length);
+        for (uint256 i; i < length; ++i) {
+            uint256 id = loans.activeIds[offset + i];
+            Loans.Position storage p = loans.positions[id];
+            (uint256 interest,) = loans.projected(id);
+            page[i] = PositionSummary(
+                id, uint256(p.status), p.principal, interest, p.principal + interest, p.collateral, p.annualRateBps
+            );
+        }
     }
 
     function activeLoan(address borrower) external view returns (uint256) {

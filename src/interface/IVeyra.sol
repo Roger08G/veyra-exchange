@@ -9,6 +9,18 @@ import {ILoans} from "./ILoans.sol";
 import {ILiquidations} from "./ILiquidations.sol";
 import {ITreasury} from "./ITreasury.sol";
 import {IMarketConfig} from "./IMarketConfig.sol";
+import {IPortfolio} from "./IPortfolio.sol";
 import {ISolvency} from "./ISolvency.sol";
 
-interface IVeyra is IAccounts, IPayments, IPlans, IPool, ILoans, ILiquidations, ITreasury, IMarketConfig, ISolvency {}
+interface IVeyra is
+    IAccounts,
+    IPayments,
+    IPlans,
+    IPool,
+    ILoans,
+    ILiquidations,
+    ITreasury,
+    IMarketConfig,
+    ISolvency,
+    IPortfolio
+{}

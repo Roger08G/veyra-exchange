@@ -5,12 +5,12 @@ import {FullMath} from "../libraries/FullMath.sol";
 
 /// @dev EC-05 through EC-07. All amounts use the native units of their respective tokens.
 library Loans {
-    uint256 internal constant MAX_ACTIVE_LOANS = 100;
+    uint256 internal constant MAX_ACTIVE_LOANS = 1000;
     uint256 internal constant MAX_LTV_BPS = 6_000;
     uint256 internal constant LIQUIDATION_LTV_BPS = 7_500;
     uint256 internal constant BONUS_BPS = 500;
     uint256 private constant BPS = 10_000;
-    uint256 private constant INTEREST_DENOMINATOR = BPS * 365 days;
+    uint256 internal constant INTEREST_DENOMINATOR = BPS * 365 days;
     uint256 private constant LTV_SCALE = 1e18 * BPS;
     uint256 private constant BONUS_SCALE = (1e18 * (BPS + BONUS_BPS)) / BPS;
 
@@ -42,6 +42,16 @@ library Loans {
         uint256 lastAccrued;
         uint256 annualRateBps;
         uint256 openingFeeBps;
+    }
+
+    /// @dev Only the six financial fields needed to mark a position.
+    struct Projection {
+        uint256 principal;
+        uint256 collateral;
+        uint256 interest;
+        uint256 remainder;
+        uint256 lastAccrued;
+        uint256 annualRateBps;
     }
 
     struct State {
@@ -130,7 +140,26 @@ library Loans {
     }
 
     function projectActive(Position storage position) private view returns (uint256 interest, uint256 remainder) {
-        uint256 elapsed = block.timestamp - position.lastAccrued;
+        return projectAt(projection(position), block.timestamp);
+    }
+
+    function projection(Position storage position) internal view returns (Projection memory) {
+        return Projection(
+            position.principal,
+            position.collateral,
+            position.interest,
+            position.remainder,
+            position.lastAccrued,
+            position.annualRateBps
+        );
+    }
+
+    function projectAt(Projection memory position, uint256 timestamp)
+        internal
+        pure
+        returns (uint256 interest, uint256 remainder)
+    {
+        uint256 elapsed = timestamp - position.lastAccrued;
         uint256 rate = position.annualRateBps;
         interest = position.interest;
         remainder = position.remainder;
@@ -175,7 +204,7 @@ library Loans {
     }
 
     function recoverable(uint256 collateral, uint256 price, uint256 debt)
-        private
+        internal
         pure
         returns (uint256 amount, bool seizeAll)
     {
