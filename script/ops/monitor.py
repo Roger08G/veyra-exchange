@@ -9,6 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "verify"))
 from anvil import Contract, Node, check
 from checkpoint import verify_market
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy"))
+from external import verify_profile
 
 
 class Snapshot(Node):
@@ -27,10 +29,17 @@ def inspect(home, port):
     node = Snapshot(port)
     check("manifest chain", manifest["chainId"], 31337)
     verify_market(node, manifest)
-    contracts = {name: Contract(name, manifest["contracts"][name], node) for name in ("MockUSD", "MockETH", "Veyra")}
-    market = contracts["Veyra"]
-    for role in ("admin", "oracle", "guardian", "treasury"):
-        check(role, market.read(role), int(manifest["roles"][role], 16))
+    external = manifest.get("mode") == "external"
+    if external:
+        market, adapter = verify_profile(node, manifest)
+        tokens = ("Debt", "Collateral")
+        contracts = {name: Contract("IERC20", manifest["contracts"][name], node) for name in tokens}
+    else:
+        tokens = ("MockUSD", "MockETH")
+        contracts = {name: Contract(name, manifest["contracts"][name], node) for name in (*tokens, "Veyra")}
+        market = contracts["Veyra"]
+        for role in ("admin", "oracle", "guardian", "treasury"):
+            check(role, market.read(role), int(manifest["roles"][role], 16))
     alerts = []
 
     def alert(level, reason):
@@ -41,9 +50,21 @@ def inspect(home, port):
     age = now - publication
     pending = node.rpc("eth_getBlockByNumber", "pending", False)
     next_age = int(pending["timestamp"], 16) - publication
-    _, _, ttl, _, liquidation_ltv, _ = market.read("parameters")
+    _, _, ttl, _, liquidation_ltv, bonus = market.read("parameters")
+    collateral_unit = 10 ** market.read("collateralDecimals") if external else 10**18
+    bonus_scale = collateral_unit * (10_000 + bonus) // 10_000
     price = market.read("price")
     fresh = bool(price) and 0 <= age <= ttl
+    if external:
+        try:
+            observation = adapter.read("read")
+        except (RuntimeError, ValueError):
+            fresh = False
+            alert("critical", "oracle_read_failed")
+        else:
+            if observation != (price, publication):
+                fresh = False
+                alert("warning", "oracle_refresh_required")
     if not fresh:
         alert("warning", "price_unavailable")
     elif next_age > ttl:
@@ -53,7 +74,7 @@ def inspect(home, port):
     count, cap = market.read("activeLoanCount"), market.read("maxActiveLoans")
     if count > cap:
         alert("critical", "loan_count_exceeds_cap")
-    elif count >= cap * 9 // 10:
+    elif count * 10 >= cap * 9:
         alert("warning", "loan_capacity")
     locked = market.read("totalCollateral")
     cash = market.read("cash")
@@ -71,7 +92,7 @@ def inspect(home, port):
     elif count > direct and not following[3] and now % window >= window // 2:
         alert("warning", "next_portfolio_pending")
     equity = market.read("equity") if ready else None
-    if cap != 1000:
+    if not external and cap != 1000:
         alert("critical", "unexpected_loan_cap")
     outstanding, collateral, drawn, impairment = 0, 0, 0, 0
     reserve = market.read("reserve")
@@ -96,10 +117,10 @@ def inspect(home, port):
         seen.add(loan_id)
         outstanding += debt
         drawn += principal
-        recoverable = (pledge * price * 100 + 105 * 10**18 - 1) // (105 * 10**18)
+        recoverable = (pledge * price + bonus_scale - 1) // bonus_scale
         impairment += max(0, debt - recoverable)
         collateral += pledge
-        if fresh and debt * 10**18 * 10_000 > pledge * price * liquidation_ltv:
+        if fresh and debt * collateral_unit * 10_000 > pledge * price * liquidation_ltv:
             eligible.append(loan_id)
     if eligible:
         alert("warning", "liquidatable_positions")
@@ -118,17 +139,21 @@ def inspect(home, port):
     elif equity and cash == 0:
         alert("warning", "pool_cash_exhausted")
     reserves = {}
-    for name, getter, pool in (("MockUSD", "usd", cash), ("MockETH", "eth", locked)):
+    for name, getter, pool in ((tokens[0], "usd", cash), (tokens[1], "eth", locked)):
         token = contracts[name]
         check(getter, market.read(getter), int(token.address, 16))
-        check(name + " minter", token.read("minter"), int(manifest["roles"]["minter"], 16))
-        check(name + " decimals", token.read("decimals"), 6 if name == "MockUSD" else 18)
+        if external:
+            precision = market.read("debtDecimals" if getter == "usd" else "collateralDecimals")
+        else:
+            check(name + " minter", token.read("minter"), int(manifest["roles"]["minter"], 16))
+            precision = 6 if getter == "usd" else 18
+        check(name + " decimals", token.read("decimals"), precision)
         if not market.read("enabled", token.address):
             alert("warning", name + "_disabled")
         available = market.read("totalAvailable", token.address)
         retained = market.read("retained", token.address)
         held = token.read("balanceOf", market.address)
-        protection = reserve if name == "MockUSD" else 0
+        protection = reserve if getter == "usd" else 0
         difference = held - (available + retained + pool + protection)
         reserves[name] = {"custody": held, "available": available, "retained": retained,
                           "poolOrCollateral": pool, "lossReserve": protection, "difference": difference}

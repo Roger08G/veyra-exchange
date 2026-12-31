@@ -13,9 +13,9 @@ EXPECTED = {
 }
 
 
-def main():
+def verify(name, expected):
     root = Path(__file__).resolve().parents[2]
-    abi = json.loads((root / "out/Veyra.sol/Veyra.json").read_text(encoding="utf-8"))["abi"]
+    abi = json.loads((root / f"out/{name}.sol/{name}.json").read_text(encoding="utf-8"))["abi"]
     mutations = set()
     for item in abi:
         if item["type"] in ("receive", "fallback"):
@@ -23,10 +23,12 @@ def main():
         if item["type"] == "function" and item["stateMutability"] not in ("view", "pure"):
             inputs = ",".join(param["type"] for param in item["inputs"])
             mutations.add(f"{item['name']}({inputs})")
-    if mutations != EXPECTED:
-        raise SystemExit(f"Unexpected: {sorted(mutations - EXPECTED)}, missing: {sorted(EXPECTED - mutations)}")
-    print(f"Verified {len(mutations)} public mutations and no fallback or receive entry point.")
+    if mutations != expected:
+        raise SystemExit(f"Unexpected: {sorted(mutations - expected)}, missing: {sorted(expected - mutations)}")
+    print(f"{name} verified {len(mutations)} public mutations and no fallback or receive entry point.")
 
 
 if __name__ == "__main__":
-    main()
+    verify("Veyra", EXPECTED)
+    verify("ConfiguredVeyra", (EXPECTED - {"publishPrice(uint256)"}) | {"refreshPrice()"})
+    verify("ChainlinkOracle", set())

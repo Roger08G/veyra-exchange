@@ -5,7 +5,10 @@ import json
 import time
 from pathlib import Path
 
+import sys
 from instance import Node, read
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy"))
+from external import verify_profile
 from anvil import Contract, check
 from checkpoint import verify_market
 
@@ -15,7 +18,11 @@ def prepare(home, port):
     node = Node(f"http://127.0.0.1:{port}")
     check("local chain", manifest["chainId"], 31337)
     verify_market(node, manifest)
-    market = Contract("Veyra", manifest["contracts"]["Veyra"], node)
+    external = manifest.get("mode") == "external"
+    if external:
+        market, adapter = verify_profile(node, manifest)
+    else:
+        market = Contract("Veyra", manifest["contracts"]["Veyra"], node)
     window, batch, direct = market.read("portfolioParameters")
     check("portfolio parameters", (window, batch, direct), (60, 64, 8))
     # No special privileges. The payer is one of the simulation's ordinary accounts.
@@ -26,11 +33,15 @@ def prepare(home, port):
         pending = int(node.rpc("eth_getBlockByNumber", "pending", False)["timestamp"], 16)
         # With automining, the pending timestamp can be far ahead of the last block.
         rollover = pending >= current[0] + window
-        if current[2] <= direct or (current[3] and following[3] and not rollover):
+        if external and adapter.read("read") != (market.read("price"), market.read("priceUpdatedAt")):
+            data = market.data("refreshPrice", ())
+        elif current[2] <= direct or (current[3] and following[3] and not rollover):
             return {"current": current, "next": following, "transactions": receipts}
-        future = bool(current[3]) and not rollover
+        else:
+            future = bool(current[3]) and not rollover
+            data = market.data("syncPortfolio", (future, batch))
         tx = node.rpc("eth_sendTransaction", {
-            "from": sender, "to": market.address, "data": market.data("syncPortfolio", (future, batch)),
+            "from": sender, "to": market.address, "data": data,
             "gas": hex(4_000_000),
         })
         deadline = time.monotonic() + 10

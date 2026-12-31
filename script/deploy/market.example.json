@@ -1,0 +1,32 @@
+{
+  "chainId": 31337,
+  "accounts": {"deployer": 0, "admin": 1, "guardian": 3, "treasury": 4, "payer": 5},
+  "pair": {
+    "debt": "REPLACE_WITH_DEBT_TOKEN",
+    "collateral": "REPLACE_WITH_COLLATERAL_TOKEN",
+    "debtDecimals": 18,
+    "collateralDecimals": 8
+  },
+  "risk": {
+    "loanCap": 100000000000000000000000,
+    "marketCap": 1000000000000000000000000,
+    "utilizationCap": 8500,
+    "kink": 5000,
+    "baseRate": 700,
+    "maxRate": 1400,
+    "reserveBps": 3000,
+    "maxActive": 500,
+    "maxLtv": 5000,
+    "liquidationLtv": 7000,
+    "bonus": 1000,
+    "maxAge": 600
+  },
+  "source": {
+    "collateralFeed": "REPLACE_WITH_COLLATERAL_FEED",
+    "debtFeed": "REPLACE_WITH_DEBT_FEED",
+    "collateralFeedDecimals": 8,
+    "debtFeedDecimals": 6,
+    "minPrice": 1000000000000000000,
+    "maxPrice": 5000000000000000000000
+  }
+}

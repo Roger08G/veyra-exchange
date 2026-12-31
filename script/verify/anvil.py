@@ -169,6 +169,8 @@ class Market:
         hashes = []
         for tx in transactions:
             gas_limit = 4_000_000 if tx.method == "syncPortfolio" else 900_000
+            if tx.method in ("openLoan", "openLoanBounded") and self.report.get("mode") == "external":
+                gas_limit = 2_000_000
             hashes.append(self.node.rpc("eth_sendTransaction", {
                 "from": self.roles[tx.actor], "to": tx.contract.address,
                 "data": tx.contract.data(tx.method, tx.args), "gas": hex(gas_limit),
