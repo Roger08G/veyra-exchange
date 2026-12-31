@@ -157,6 +157,7 @@ class Market:
         self.usd = Contract("MockUSD", addresses["MockUSD"], node)
         self.eth = Contract("MockETH", addresses["MockETH"], node)
         self.protocol = Contract("Veyra", addresses["Veyra"], node)
+        addresses["RiskEngine"] = "0x" + format(self.protocol.read("riskEngine"), "040x")
         report["contracts"] = addresses
         report["solc"] = self.protocol.compiler
         node.rpc("evm_setAutomine", False)

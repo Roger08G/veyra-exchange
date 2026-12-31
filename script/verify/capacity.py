@@ -54,6 +54,8 @@ def verify_operator(m):
         m.claim("keeper reconciled", observed["portfolio"]["ready"], True)
         m.claim("keeper precomputed next minute", bool(observed["portfolio"]["next"][3]), True)
         m.claim("all positions repriced", len(observed["liquidatableIds"]), CAP)
+        m.claim("all risk projections", len(observed["risk"]["positions"]), CAP)
+        m.claim("stress at capacity", observed["risk"]["stress"][-1]["eligible"], CAP)
         m.claim("independent reconciliation", observed["equity"], observed["portfolio"]["reconstructedEquity"])
         m.claim("no critical discrepancies", observed["status"], "warning")
         m.claim("keeper idempotent", prepare(home, port)["transactions"], [])

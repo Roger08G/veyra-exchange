@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "verify"))
 from anvil import Contract, Node, check
 from checkpoint import verify_market
+from risk_report import assess, scenarios
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy"))
 from external import verify_profile
 
@@ -40,6 +41,9 @@ def inspect(home, port):
         market = contracts["Veyra"]
         for role in ("admin", "oracle", "guardian", "treasury"):
             check(role, market.read(role), int(manifest["roles"][role], 16))
+    engine = Contract("RiskEngine", manifest["contracts"]["RiskEngine"], node)
+    check("risk engine address", market.read("riskEngine"), int(engine.address, 16))
+    check("risk engine market", engine.read("market"), int(market.address, 16))
     alerts = []
 
     def alert(level, reason):
@@ -50,7 +54,11 @@ def inspect(home, port):
     age = now - publication
     pending = node.rpc("eth_getBlockByNumber", "pending", False)
     next_age = int(pending["timestamp"], 16) - publication
-    _, _, ttl, _, liquidation_ltv, bonus = market.read("parameters")
+    _, _, ttl, max_ltv, liquidation_ltv, bonus = market.read("parameters")
+    debt_unit = 10 ** market.read("debtDecimals")
+    paused = bool(market.read("liquidationsPaused"))
+    if paused:
+        alert("warning", "liquidations_paused")
     collateral_unit = 10 ** market.read("collateralDecimals") if external else 10**18
     bonus_scale = collateral_unit * (10_000 + bonus) // 10_000
     price = market.read("price")
@@ -104,6 +112,9 @@ def inspect(home, port):
         alert("warning", "unreplenished_loss")
     seen = set()
     eligible = [] if fresh else None
+    assessments = {} if fresh else None
+    near = [] if fresh else None
+    sampled = set()
     weight = 0
     positions = []
     for offset in range(0, min(count, 1000), batch):
@@ -120,8 +131,22 @@ def inspect(home, port):
         recoverable = (pledge * price + bonus_scale - 1) // bonus_scale
         impairment += max(0, debt - recoverable)
         collateral += pledge
-        if fresh and debt * collateral_unit * 10_000 > pledge * price * liquidation_ltv:
-            eligible.append(loan_id)
+        if fresh:
+            result = assess(debt, pledge, price, debt_unit, collateral_unit, max_ltv, liquidation_ltv, bonus_scale)
+            assessments[str(loan_id)] = result
+            if result["repaid"]:
+                eligible.append(loan_id)
+                state = "partial" if result["remainingDebt"] else "full"
+            else:
+                state = "healthy"
+                if result["healthBps"] < 11_000:
+                    near.append(loan_id)
+            # Cross-check one example per decision without adding one RPC round trip per position.
+            if state not in sampled:
+                check("risk assessment", engine.read("preview", loan_id), tuple(result.values()))
+                sampled.add(state)
+    if near:
+        alert("warning", "near_liquidation")
     if eligible:
         alert("warning", "liquidatable_positions")
     covered = min(impairment, reserve)
@@ -162,6 +187,7 @@ def inspect(home, port):
         elif difference > 0:
             alert("warning", name + "_unassigned_surplus")
     check("snapshot block hash", node.rpc("eth_getBlockByNumber", node.head["number"], False)["hash"], node.head["hash"])
+    stress = scenarios(positions, price, collateral_unit, liquidation_ltv, bonus_scale, reserve) if fresh else None
     status = "warning" if alerts else "ok"
     if any(a["level"] == "critical" for a in alerts):
         status = "critical"
@@ -171,6 +197,8 @@ def inspect(home, port):
             "portfolio": {"ready": ready, "current": current, "next": following,
                           "reconstructedEquity": expected[-1], "pages": (count + batch - 1) // batch},
             "uncoveredLoss": losses, "queuedShares": queued,
+            "risk": {"liquidationsPaused": paused, "nearLiquidationIds": near, "positions": assessments,
+                     "stress": stress, "checkedDecisions": sorted(sampled)},
             "liquidatableIds": eligible, "outstandingDebt": outstanding, "cash": cash, "equity": equity, "reserves": reserves, "alerts": alerts}
 
 

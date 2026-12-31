@@ -78,6 +78,7 @@ def deploy(port, profile, home):
     pair, feeds = profile["pair"], profile["source"]
     contracts = {"ConfiguredVeyra": market.address, "ChainlinkOracle": oracle, "Debt": pair["debt"],
                  "Collateral": pair["collateral"], "CollateralFeed": feeds["collateralFeed"]}
+    contracts["RiskEngine"] = "0x" + format(market.read("riskEngine"), "040x")
     if feeds["debtFeed"] != ZERO:
         contracts["DebtFeed"] = feeds["debtFeed"]
     identity = {

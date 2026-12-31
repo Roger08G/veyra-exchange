@@ -9,6 +9,8 @@ EXPECTED = {
     "setEnabled(address,bool)", "publishPrice(uint256)", "pauseOpenings()", "resumeOpenings()",
     "withdrawRevenue(address,uint256)", "fundReserve(uint256)", "recapitalize(uint256)",
     "requestRedemption(uint256)", "cancelRedemption()", "processRedemption()",
+    "addCollateral(uint256,uint256)", "removeCollateral(uint256,uint256)", "setLiquidationsPaused(bool)",
+    "liquidateBounded(uint256,uint256,uint256,uint256)",
     "openLoanBounded(uint256,uint256,uint256)", "syncPortfolio(bool,uint256)",
 }
 
@@ -32,3 +34,4 @@ if __name__ == "__main__":
     verify("Veyra", EXPECTED)
     verify("ConfiguredVeyra", (EXPECTED - {"publishPrice(uint256)"}) | {"refreshPrice()"})
     verify("ChainlinkOracle", set())
+    verify("RiskEngine", set())

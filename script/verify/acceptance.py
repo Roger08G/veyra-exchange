@@ -15,7 +15,9 @@ OUTPUT = ROOT / "cache" / "acceptance"
 def verify_deployment(market):
     p, roles = market.protocol, market.roles
     contracts = market.report["contracts"]
-    check("three deployment addresses", len(set(contracts.values())), 3)
+    check("four deployment addresses", len(set(contracts.values())), 4)
+    check("risk engine", p.read("riskEngine"), int(contracts["RiskEngine"], 16))
+    market.claim("initial liquidation pause", p.read("liquidationsPaused"), 0)
     market.report["runtimeSha256"] = {
         name: sha256(bytes.fromhex(market.node.rpc("eth_getCode", address, "latest")[2:])).hexdigest()
         for name, address in contracts.items()
@@ -141,10 +143,10 @@ def surplus_scenario(m):
     m.fund([("lp1", usd, 2000 * USD), ("liquidator", usd, 1600 * USD), ("borrower2", eth, ETH)])
     m.mine(m.tx("lp1", "supply", 2000 * USD), m.tx("oracle", "publishPrice", 3000 * USD))
     # The first position in a fresh instance has ID 1. The receipt binds that ID to the same-block close.
-    m.mine(m.tx("borrower2", "openLoan", 1600 * USD, ETH), m.tx("oracle", "publishPrice", 2000 * USD),
+    m.mine(m.tx("borrower2", "openLoan", 1600 * USD, ETH), m.tx("oracle", "publishPrice", 1750 * USD),
            m.tx("liquidator", "liquidate", 1))
-    seized, returned = 84 * ETH // 100, 16 * ETH // 100
-    liquidation_event(m, 1, (1600 * USD, 1600 * USD, 0, 1600 * USD, 0, seized, returned, 2000 * USD))
+    seized, returned = 96 * ETH // 100, 4 * ETH // 100
+    liquidation_event(m, 1, (1600 * USD, 1600 * USD, 0, 1600 * USD, 0, seized, returned, 1750 * USD))
     m.claim("borrower net disbursement", p.read("available", roles["borrower2"], usd.address), 1584 * USD)
     m.claim("opening fee retained", p.read("retained", usd.address), 12_800_000)
     m.claim("borrower collateral returned", p.read("available", roles["borrower2"], eth.address), returned)
