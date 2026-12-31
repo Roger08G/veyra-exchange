@@ -10,7 +10,11 @@
 
 Veyra es una plataforma financiera basada en contratos inteligentes EVM que integra cuentas, pagos y préstamos con garantía. Gestiona los fondos, las deudas, las comisiones y las pérdidas mediante reglas económicas explícitas.
 
-## Alcance del protocolo — `v0.4.0`
+## Alcance del protocolo — `v0.5.0`
+
+**Gestión de riesgo y liquidaciones.** El prestatario puede reforzar la garantía o retirar el exceso manteniendo el LTV de apertura. Cada mercado calcula la salud, el precio mínimo seguro y el resultado de una liquidación. Si cobrar la mitad de la deuda devuelve la posición al umbral y cumple los mínimos, la ejecución es parcial. En otro caso se cierra con la reserva como primera cobertura de pérdida. [Reglas y operación](./docs/riesgo.md)
+
+Ejecuta `python script/verify/risk.py` para reproducir una caída de precio, un rescate, una liquidación parcial y una pérdida posterior en Anvil. El informe queda en `cache/risk/report.json`.
 
 **Activos externos, oráculos y configuración de mercados.** Cada despliegue configura una pareja de ERC-20 de 6 a 18 decimales, un fondo aislado y sus parámetros de riesgo. El precio puede venir de una fuente directa o de dos fuentes con una moneda común. Los límites quedan fijados al desplegar. [Guía de configuración y operación](./docs/mercados.md)
 
@@ -32,7 +36,7 @@ Para probar el mercado externo con contratos locales independientes, ejecuta `py
 
 ## Instancia privada de simulación
 
-El mercado persistente de Anvil admite hasta **1 000 préstamos activos**. La contabilidad agrega el principal y su peso anual al modificar cada préstamo. Con la valoración preparada, consultar el patrimonio, aportar y reembolsar tienen coste constante. El oráculo publica el precio, el guardián o el administrador pueden detener nuevas aperturas y la tesorería retira sus ingresos. El monitor compara reservas, deudas y garantías en el mismo bloque. El ensayo operativo restaura una copia con una posición abierta y comprueba que puede saldarse.
+El mercado persistente de Anvil admite hasta **1 000 préstamos activos**. La contabilidad agrega el principal y su peso anual al modificar cada préstamo. Con la valoración preparada, consultar el patrimonio, aportar y reembolsar tienen coste constante. El oráculo publica el precio, el guardián o el administrador pueden pausar aperturas y liquidaciones por separado y la tesorería retira sus ingresos. El monitor compara reservas, deudas y garantías en el mismo bloque. El ensayo operativo restaura una copia con una posición abierta y comprueba que puede saldarse.
 
 ## Economía
 
@@ -46,12 +50,12 @@ La [arquitectura de integración de Veyra](./docs/arquitectura.md) define la cus
 
 ## Despliegue
 
-Necesitas Forge, Cast y Anvil 1.8.3 en el PATH y Python 3.10 o superior. Descarga `veyra-v0.4.0.zip` de la release. Incluye `lib/forge-std` en la revisión que fija el proyecto. También puedes obtener la misma revisión con Git. [Release v0.4.0](https://github.com/Roger08G/veyra-exchange/releases/tag/v0.4.0)
+Necesitas Forge, Cast y Anvil 1.8.3 en el PATH y Python 3.10 o superior. Descarga `veyra-v0.5.0.zip` de la release. Incluye `lib/forge-std` en la revisión que fija el proyecto. También puedes obtener la misma revisión con Git. [Release v0.5.0](https://github.com/Roger08G/veyra-exchange/releases/tag/v0.5.0)
 
 ```sh
 git clone https://github.com/Roger08G/veyra-exchange.git veyra
 cd veyra
-git switch --detach refs/tags/v0.4.0
+git switch --detach refs/tags/v0.5.0
 git submodule update --init --recursive
 ```
 
@@ -61,24 +65,25 @@ Desde la raíz de Veyra, ejecuta la aceptación para probar el mercado completo:
 python script/verify/acceptance.py
 python script/verify/solvency.py
 python script/verify/external_market.py
+python script/verify/risk.py
 ```
 
-La aceptación despliega el mercado y los dos tokens en cuatro instancias efímeras y guarda los informes en `cache/acceptance/`. El ensayo adicional genera `cache/solvency/report.json`. Para usar v0.4.0 crea una instancia nueva. Los checkpoints de v0.1.0, v0.2.0 y v0.3.0 conservan los contratos anteriores y no se migran.
+La aceptación despliega el mercado y los dos tokens en cuatro instancias efímeras y guarda los informes en `cache/acceptance/`. El ensayo adicional genera `cache/solvency/report.json`. Para usar v0.5.0 crea una instancia nueva. Los checkpoints de v0.1.0, v0.2.0, v0.3.0 y v0.4.0 conservan los contratos anteriores y no se migran.
 
 ```sh
-python script/ops/instance.py init --home ../veyra-040
-python script/ops/instance.py start --home ../veyra-040 --port 8545
+python script/ops/instance.py init --home ../veyra-050
+python script/ops/instance.py start --home ../veyra-050 --port 8545
 ```
 
-El RPC escucha en `127.0.0.1`. Desde otra terminal, consulta el estado con `python script/ops/monitor.py --home ../veyra-040`. El manifiesto `instance.json` registra las direcciones y cuentas de prueba.
+El RPC escucha en `127.0.0.1`. Desde otra terminal, consulta el estado con `python script/ops/monitor.py --home ../veyra-050`. El manifiesto `instance.json` registra las direcciones y cuentas de prueba.
 
 **Con más de ocho préstamos**, mantén este proceso en una terminal adicional. Prepara la valoración del minuto actual y del siguiente en lotes de hasta 64 posiciones. Usa la cuenta local de prueba `payer`. Cualquier cuenta puede ejecutar la sincronización.
 
 ```sh
-python script/ops/sync_portfolio.py --home ../veyra-040 --port 8545 --watch 10
+python script/ops/sync_portfolio.py --home ../veyra-050 --port 8545 --watch 10
 ```
 
-Al cambiar el precio hay que recalcular la valoración. Mientras esté incompleta, las aperturas y operaciones del fondo que dependen de ella esperan. Las devoluciones, la cancelación de turnos y las liquidaciones con precio vigente siguen disponibles. Para reproducir la prueba aislada de 1 000 préstamos, ejecuta `python script/verify/capacity.py`.
+Al cambiar el precio hay que recalcular la valoración. Mientras esté incompleta, las aperturas y operaciones del fondo que dependen de ella esperan. Las devoluciones, la cancelación de turnos y las liquidaciones habilitadas con precio vigente siguen disponibles. Para reproducir la prueba aislada de 1 000 préstamos, ejecuta `python script/verify/capacity.py`.
 
 > [Despliegue y aceptación](./docs/deploy.md) · [Instancia persistente y recuperación](./docs/operacion.md) · [Monitor e incidentes](./docs/incidentes.md)
 

@@ -24,6 +24,7 @@ Las ramas se estructuraran por vesiones, por defecto se trabaja en main.
 - **v0.2.0** Rama de solvencia y liquidez que replica el commit validado de `main`.
 - **v0.3.0** Rama de contabilidad agregada que replica el commit validado de `main`.
 - **v0.4.0** Rama de activos externos, oráculos y perfiles de mercado que replica el commit validado de `main`.
+- **v0.5.0** Rama de gestión de riesgo y liquidaciones que replica el commit validado de `main`.
 - **v1.0.0** Branch de producción que clone [main]
 
 ### Releases y Tags

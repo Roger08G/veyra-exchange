@@ -1,6 +1,6 @@
 # Cómo trabajar en Veyra
 
-Estas instrucciones se aplican a todo el repositorio. Trabaja en español, de forma directa y realista. Veyra v0.4.0 simula en Anvil un protocolo DeFi con cuentas, pagos y préstamos con garantía. El objetivo es poder seguir cada operación desde el movimiento de tokens hasta su efecto en saldos, deuda, participaciones e ingresos.
+Estas instrucciones se aplican a todo el repositorio. Trabaja en español, de forma directa y realista. Veyra v0.5.0 simula en Anvil un protocolo DeFi con cuentas, pagos y préstamos con garantía. El objetivo es poder seguir cada operación desde el movimiento de tokens hasta su efecto en saldos, deuda, participaciones e ingresos.
 
 ## Antes de cambiar algo
 
@@ -10,6 +10,8 @@ Estas instrucciones se aplican a todo el repositorio. Trabaja en español, de fo
 - Localiza la operación en la [interfaz pública](./src/interface/IVeyra.sol) y en la [custodia común](./src/core/MarketCore.sol). Sigue la llamada hasta su módulo y la prueba que la ejercita. Para cambios de valoración, admisión, cola o reserva revisa [ISolvency](./src/interface/ISolvency.sol) y ejecuta `python script/verify/solvency.py`. Para cambios de crédito y rendimiento revisa [IPortfolio](./src/interface/IPortfolio.sol) y [Portfolio](./src/modules/Portfolio.sol). Comprueba los dos minutos, un lote incompleto, el intercambio del último ID al cerrar y la equivalencia por segundo frente a la suma individual. Ejecuta `python script/verify/capacity.py` y el [control de gas por tamaño](./docs/tests.md). El [ejecutor de aceptación](./script/verify/acceptance.py) verifica los recorridos completos sobre Anvil.
 
 Para [mercados externos](./docs/mercados.md), revisa [ConfiguredVeyra](./src/core/ConfiguredVeyra.sol), [el adaptador](./src/oracles/ChainlinkOracle.sol) y el [perfil de ejemplo](./script/deploy/market.example.json). Las direcciones y los decimales pertenecen a cada despliegue. Ejecuta `python script/verify/external_market.py` para comprobar precios cruzados, indisponibilidad de la fuente y conciliación. Conserva el mercado manual para las pruebas de referencia.
+
+Para [riesgo y liquidaciones](./docs/riesgo.md), revisa EC-05, EC-06 y EC-07, [RiskEngine](./src/modules/RiskEngine.sol) y [el modelo independiente](./script/ops/risk_report.py). Comprueba rescate sin precio, liberación con deuda proyectada, liquidación parcial obligatoria, cierre con sobrante o baja, ambas pausas y límites de ejecución. Ejecuta `python script/verify/risk.py` además de los ensayos de solvencia y capacidad. Verifica el margen de bytecode de ambas custodias con `forge build --sizes`.
 
 ## Al implementar o documentar una operación
 
