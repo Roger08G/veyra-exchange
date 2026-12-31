@@ -3,6 +3,8 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 import {FullMath} from "../../src/libraries/FullMath.sol";
+import {LiquidationMath} from "../../src/modules/RiskEngine.sol";
+import {IRiskEngine} from "../../src/interface/IRiskEngine.sol";
 import {Loans} from "../../src/modules/Loans.sol";
 import {Pool} from "../../src/modules/Pool.sol";
 
@@ -14,7 +16,7 @@ contract CreditMathTest is Test {
     Pool.State private pool;
 
     function setUp() public {
-        loans.configure(1 ether, 6000, 7500, 500, 1000);
+        loans.configure(1 ether, 6000, 500, 1000);
     }
 
     /// EC-04 / INV-02 / CL-17 and EC-07 / INV-02 / CL-04.
@@ -73,7 +75,10 @@ contract CreditMathTest is Test {
         uint256 max = type(uint256).max;
         uint256 price = max / 20 * 11;
         uint256 id = loans.open(address(1), max, 2 ether, max, 800, 100);
-        Loans.Settlement memory settlement = loans.liquidate(address(2), id, price);
+        IRiskEngine.Assessment memory settlement;
+        settlement.debt = loans.positions[id].principal;
+        settlement.price = price;
+        LiquidationMath.settlement(settlement, 2 ether, loans.bonusScale, 1 ether, 7500, 1e6);
         assertEq(settlement.debt, max);
         assertEq(settlement.repaid, max);
         assertEq(settlement.seized, 1_909_090_909_090_909_091);
@@ -85,7 +90,10 @@ contract CreditMathTest is Test {
     function testLiquidationWithWideCollateralAward() public {
         uint256 max = type(uint256).max;
         uint256 id = loans.open(address(1), max, max, 2 ether, 800, 100);
-        Loans.Settlement memory settlement = loans.liquidate(address(2), id, 1);
+        IRiskEngine.Assessment memory settlement;
+        settlement.debt = loans.positions[id].principal;
+        settlement.price = 1;
+        LiquidationMath.settlement(settlement, max, loans.bonusScale, 1 ether, 7500, 1e6);
         assertEq(settlement.repaid, max / 1.05e18 + 1);
         assertEq(settlement.seized, max);
         assertEq(settlement.returnedCollateral, 0);

@@ -52,7 +52,6 @@ library Loans {
         uint64 collateralUnit;
         uint64 bonusScale;
         uint16 maxLtv;
-        uint16 liquidationLtv;
         uint16 limit;
         bool wide;
         uint256 lastId;
@@ -63,30 +62,11 @@ library Loans {
         mapping(uint256 => uint256) activeIndex;
     }
 
-    struct Settlement {
-        address borrower;
-        uint256 debt;
-        uint256 repaid;
-        uint256 badDebt;
-        uint256 seized;
-        uint256 returnedCollateral;
-        uint256 interestPaid;
-        uint256 principalPaid;
-    }
-
-    function configure(
-        State storage self,
-        uint256 unit,
-        uint16 maxLtv,
-        uint16 liquidationLtv,
-        uint16 bonus,
-        uint16 limit
-    ) internal {
+    function configure(State storage self, uint256 unit, uint16 maxLtv, uint16 bonus, uint16 limit) internal {
         // Validated by Risk.valid: unit <= 1e18 and bonus <= 10_000.
         self.collateralUnit = uint64(unit);
         self.bonusScale = uint64(unit * (BPS + bonus) / BPS);
         self.maxLtv = maxLtv;
-        self.liquidationLtv = liquidationLtv;
         self.limit = limit;
     }
 
@@ -229,38 +209,7 @@ library Loans {
         amount = seizeAll ? FullMath.mulDivUp(collateral, price, bonusScale) : debt;
     }
 
-    function liquidate(State storage self, address liquidator, uint256 id, uint256 price)
-        internal
-        returns (Settlement memory settlement)
-    {
-        Position storage position = self.positions[id];
-        if (position.status != Status.Active) revert InactiveLoan();
-        if (liquidator == position.borrower) revert SelfLiquidation();
-        if (price == 0) revert InvalidLoanTerms();
-        (uint256 interest,) = projectActive(position);
-        uint256 debt = position.principal + interest;
-        uint256 collateral = position.collateral;
-        if (!FullMath.scaledProductLessThan(collateral, price, self.liquidationLtv, debt, self.collateralUnit * BPS)) {
-            revert NotLiquidatable();
-        }
-
-        bool seizeAll;
-        (settlement.repaid, seizeAll) = recoverable(collateral, price, debt, self.bonusScale);
-        if (seizeAll) {
-            settlement.seized = collateral;
-        } else {
-            settlement.seized = FullMath.mulDivUp(debt, self.bonusScale, price);
-        }
-        settlement.borrower = position.borrower;
-        settlement.debt = debt;
-        settlement.badDebt = debt - settlement.repaid;
-        settlement.returnedCollateral = collateral - settlement.seized;
-        settlement.interestPaid = settlement.repaid > interest ? interest : settlement.repaid;
-        settlement.principalPaid = settlement.repaid - settlement.interestPaid;
-        close(self, id, position, Status.Liquidated);
-    }
-
-    function close(State storage self, uint256 id, Position storage position, Status status) private {
+    function close(State storage self, uint256 id, Position storage position, Status status) internal {
         uint256 index = self.activeIndex[id];
         uint256 lastIndex = self.activeIds.length - 1;
         if (index != lastIndex) {

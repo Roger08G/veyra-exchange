@@ -2,6 +2,11 @@
 pragma solidity ^0.8.24;
 
 interface ILoans {
+    error InvalidCollateralChange();
+    event CollateralChanged(uint256 indexed id, address indexed borrower, bool added, uint256 amount, uint256 locked);
+    function addCollateral(uint256 id, uint256 amount) external;
+    function removeCollateral(uint256 id, uint256 amount) external;
+
     struct LoanView {
         address borrower;
         uint8 status;

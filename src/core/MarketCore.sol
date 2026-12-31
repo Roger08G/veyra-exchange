@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {RiskEngine} from "../modules/RiskEngine.sol";
+import {IRiskEngine} from "../interface/IRiskEngine.sol";
 import {IVeyra} from "../interface/IVeyra.sol";
 import {IERC20} from "../interface/IERC20.sol";
 import {Accounts} from "../modules/Accounts.sol";
@@ -27,7 +29,9 @@ abstract contract MarketCore is IVeyra, ReentrancyGuard {
     address public immutable oracle;
     address public immutable guardian;
     address public immutable treasury;
+    IRiskEngine public immutable riskEngine;
     bool public openingsPaused;
+    bool public liquidationsPaused;
     mapping(address token => bool) public enabled;
 
     Accounts.State private ledger;
@@ -60,14 +64,13 @@ abstract contract MarketCore is IVeyra, ReentrancyGuard {
                 || IERC20(usd_).decimals() != debtPrecision || IERC20(eth_).decimals() != collateralPrecision
                 || !Risk.valid(risk, 10 ** uint256(debtPrecision))
         ) revert InvalidConfiguration();
+        riskEngine = new RiskEngine();
         settings = risk;
         loans.wide = risk.marketCap > 1e12;
         subscriptionPrice = 10 * 10 ** uint256(debtPrecision);
         debtDecimals = debtPrecision;
         collateralDecimals = collateralPrecision;
-        loans.configure(
-            10 ** uint256(collateralPrecision), risk.maxLtv, risk.liquidationLtv, risk.bonus, risk.maxActive
-        );
+        loans.configure(10 ** uint256(collateralPrecision), risk.maxLtv, risk.bonus, risk.maxActive);
         address[4] memory roles = [admin_, oracle_, guardian_, treasury_];
         for (uint256 i; i < roles.length; ++i) {
             address role = roles[i];
@@ -371,7 +374,7 @@ abstract contract MarketCore is IVeyra, ReentrancyGuard {
     }
 
     function _quoteRate(uint256 principal) private view returns (uint256) {
-        if (openingsPaused) revert OpeningsArePaused();
+        if (openingsPaused || liquidationsPaused) revert OpeningsArePaused();
         if (queue.head != address(0)) revert Redemptions.QueuePending();
         _requireMarket();
         _currentPrice();
@@ -433,33 +436,110 @@ abstract contract MarketCore is IVeyra, ReentrancyGuard {
         emit Repaid(id, msg.sender, interestPaid, principalPaid, released);
     }
 
-    function liquidate(uint256 id) external nonReentrant {
+    function validatedPrice() external view returns (uint256) {
         _requireMarket();
-        uint256 executionPrice = _currentPrice();
-        Loans.Projection memory old = Loans.projection(loans.positions[id]);
-        uint256 index = loans.activeIndex[id];
-        Loans.Settlement memory result = loans.liquidate(msg.sender, id, executionPrice);
-        portfolio.changed(loans, id, index, old);
-        ledger.debit(msg.sender, usd, result.repaid);
-        pool.collect(result.repaid);
-        if (result.badDebt != 0) {
-            uint256 covered = pool.settleLoss(result.badDebt);
-            emit LossSettled(id, result.badDebt, covered, result.badDebt - covered);
+        return _currentPrice();
+    }
+
+    function setLiquidationsPaused(bool value) external nonReentrant {
+        if (!value || msg.sender != guardian) Access.requireCaller(admin);
+        if (liquidationsPaused != value) {
+            liquidationsPaused = value;
+            emit LiquidationsPauseChanged(msg.sender, value);
         }
-        ledger.credit(msg.sender, eth, result.seized);
-        if (result.returnedCollateral != 0) ledger.credit(result.borrower, eth, result.returnedCollateral);
+    }
+
+    function addCollateral(uint256 id, uint256 amount) external nonReentrant {
+        _adjust(id, amount, true);
+    }
+
+    function removeCollateral(uint256 id, uint256 amount) external nonReentrant {
+        _adjust(id, amount, false);
+    }
+
+    function _adjust(uint256 id, uint256 amount, bool add) private {
+        _requireMarket();
+        Loans.Position storage p = loans.positions[id];
+        if (p.status != Loans.Status.Active) revert Loans.InactiveLoan();
+        if (p.borrower != msg.sender) revert Loans.NotBorrower();
+        if (amount == 0) revert InvalidCollateralChange();
+        Loans.Projection memory old = Loans.projection(p);
+        if (add) {
+            ledger.debit(msg.sender, eth, amount);
+            p.collateral += amount;
+            loans.totalCollateral += amount;
+        } else {
+            if (openingsPaused || liquidationsPaused) revert OpeningsArePaused();
+            if (amount >= p.collateral || p.collateral - amount < riskEngine.preview(id).requiredCollateral) {
+                revert InvalidCollateralChange();
+            }
+            p.collateral -= amount;
+            loans.totalCollateral -= amount;
+            ledger.credit(msg.sender, eth, amount);
+        }
+        portfolio.changed(loans, id, loans.activeIndex[id], old);
+        emit CollateralChanged(id, msg.sender, add, amount, p.collateral);
+    }
+
+    function liquidate(uint256 id) external nonReentrant {
+        _liquidate(id, type(uint256).max, 0);
+    }
+
+    function liquidateBounded(uint256 id, uint256 maxRepayment, uint256 minSeized, uint256 deadline)
+        external
+        nonReentrant
+    {
+        if (block.timestamp > deadline) revert LiquidationLimitExceeded();
+        _liquidate(id, maxRepayment, minSeized);
+    }
+
+    function _liquidate(uint256 id, uint256 maxRepayment, uint256 minSeized) private {
+        if (liquidationsPaused) revert LiquidationsArePaused();
+        IRiskEngine.Assessment memory q = riskEngine.preview(id);
+        Loans.Position storage p = loans.positions[id];
+        address borrower = p.borrower;
+        if (msg.sender == borrower) revert Loans.SelfLiquidation();
+        if (q.repaid == 0) revert Loans.NotLiquidatable();
+        if (q.repaid > maxRepayment || q.seized < minSeized) revert LiquidationLimitExceeded();
+        Loans.Projection memory old = Loans.projection(p);
+        uint256 index = loans.activeIndex[id];
+        ledger.debit(msg.sender, usd, q.repaid);
+        pool.collect(q.repaid);
+        ledger.credit(msg.sender, eth, q.seized);
+        if (q.remainingDebt != 0) {
+            (uint256 interestPaid, uint256 principalPaid,) = loans.repay(borrower, id, q.repaid, false);
+            p.collateral -= q.seized;
+            loans.totalCollateral -= q.seized;
+            emit PartiallyLiquidated(
+                id, msg.sender, borrower, interestPaid, principalPaid, q.seized, q.remainingDebt, p.collateral, q.price
+            );
+        } else {
+            loans.close(id, p, Loans.Status.Liquidated);
+            _settle(id, borrower, old.principal, q);
+        }
+        portfolio.changed(loans, id, index, old);
+    }
+
+    function _settle(uint256 id, address borrower, uint256 principal, IRiskEngine.Assessment memory q) private {
+        if (q.badDebt != 0) {
+            uint256 covered = pool.settleLoss(q.badDebt);
+            emit LossSettled(id, q.badDebt, covered, q.badDebt - covered);
+        }
+        if (q.returnedCollateral != 0) ledger.credit(borrower, eth, q.returnedCollateral);
+        uint256 interestPaid = q.debt - principal;
+        if (interestPaid > q.repaid) interestPaid = q.repaid;
         emit Liquidated(
             id,
             msg.sender,
-            result.borrower,
-            result.debt,
-            result.repaid,
-            result.interestPaid,
-            result.principalPaid,
-            result.badDebt,
-            result.seized,
-            result.returnedCollateral,
-            executionPrice
+            borrower,
+            q.debt,
+            q.repaid,
+            interestPaid,
+            q.repaid - interestPaid,
+            q.badDebt,
+            q.seized,
+            q.returnedCollateral,
+            q.price
         );
     }
 
