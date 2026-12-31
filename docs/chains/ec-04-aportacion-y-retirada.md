@@ -1,5 +1,7 @@
 # `EC-04` Aportación y Retirada de Liquidez
 
+> **[Mercado externo](../mercados.md).** Los topes, la curva, la reserva y el bono proceden del despliegue. Una operación sobre participaciones con deuda viva requiere una cotización sincronizada y vigente. Las cifras de ejemplo corresponden al mercado de referencia.
+
 La cadena económica `EC-04` gestiona las aportaciones al fondo de liquidez de Veyra, las participaciones de sus proveedores y la retirada del capital que les corresponde según su valor y la liquidez disponible.
 
 ## Objetivo
@@ -123,13 +125,13 @@ A_{\text{origen}}(o)=A_{\text{destino}}(o)+C_{\text{protocolo}}(o)
 
 Al aportar, el disponible del proveedor disminuye y la caja aumenta. Al reembolsar se invierten ambos movimientos. En los dos sentidos se actualiza por el mismo importe el total disponible de MockUSD.
 
-La referencia recorre las posiciones vivas y suma las deudas y déficits individuales. En v0.3.0 la ejecución ordinaria utiliza dos ventanas de 60 segundos alineadas al minuto de la marca temporal Unix. Una contiene el segundo de ejecución y la otra permite preparar el minuto siguiente. La ventana futura no puede fijar el precio de una operación anterior.
+La referencia recorre las posiciones vivas y suma las deudas y déficits individuales. En v0.4.0 la ejecución ordinaria utiliza dos ventanas de 60 segundos alineadas al minuto de la marca temporal Unix. Una contiene el segundo de ejecución y la otra permite preparar el minuto siguiente. La ventana futura no puede fijar el precio de una operación anterior.
 
 **Construcción por lotes.** `portfolioStatus(next)` devuelve inicio, número procesado, total actual y estado completo. Cualquier cuenta puede ejecutar `syncPortfolio(next, limit)` con un límite entre 1 y 64. El contrato elige el inicio, el precio publicado y el siguiente índice. `PortfolioSynced` identifica el minuto, el precio y el progreso resultante. Repetir una ventana completa no duplica importes. La sincronización no mueve tokens ni fija el interés del prestatario.
 
 **Precisión por segundo.** Para cada posición se usa como base el mayor entre el comienzo del minuto y su última actualización. En esa base se proyectan la deuda entera D y el resto r. Para cada segundo posterior con desplazamiento s respecto a la base, el incremento de deuda es `floor((r + principal × tasa × s) / (365 días en segundos × 10 000))`. El incremento de deterioro es la parte de ese aumento que supera la recuperación todavía disponible. Las sumas base y sus incrementos se mantienen por separado. Tras cambiar una posición a mitad del minuto solo se leen los segundos presentes o futuros.
 
-Los incrementos se guardan en cinco palabras por magnitud, con doce campos de 21 bits por palabra. En 59 segundos la suma está acotada por `1 000 + floor(10^12 × 1 400 × 59 / 315 360 000 000)` unidades mínimas. El primer término admite un resto por posición. La cota es inferior a `2^21` y el deterioro adicional nunca supera el incremento de deuda. La resta retira el mismo aporte de cada campo. Cambiar límites o duración exige volver a comprobar esta cota.
+Cuando el máximo agregado es de hasta `10^12` unidades mínimas, los incrementos se guardan en cinco palabras por magnitud, con doce campos de 21 bits por palabra. En 59 segundos la suma está acotada por `1 000 + floor(10^12 × 1 400 × 59 / 315 360 000 000)` unidades mínimas. El primer término admite un resto por posición. La cota es inferior a `2^21` y el deterioro adicional nunca supera el incremento de deuda. La resta retira el mismo aporte de cada campo. Para topes mayores se usan quince palabras por magnitud y cuatro campos de 64 bits por palabra. El límite con 18 decimales es `1 000 + floor(10^24 × 1 400 × 59 / 315 360 000 000) < 2^64`. El perfil elige el formato al desplegar. Cambiar límites o duración exige volver a comprobar ambas cotas. [Prueba del formato amplio](../../test/integration/ExternalMarket.t.sol).
 
 **Cambios entre lotes.** Cada ventana cubre un prefijo de los IDs activos. Al modificar una posición ya procesada se sustituye su contribución. Al cerrar, si el último ID ya estaba incluido se acorta el prefijo. Si estaba fuera y ocupa un hueco ya procesado, se suma el ID desplazado. Un cierre fuera del prefijo no altera sus importes. Una apertura se suma de inmediato a ventanas completas. Una publicación a precio distinto invalida ambas ventanas, incluso si después se vuelve al precio inicial. Renovar la misma cotización conserva el progreso.
 

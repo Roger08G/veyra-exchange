@@ -1,5 +1,7 @@
 # `EC-07` Liquidaciones y Pérdidas
 
+> **[Mercado externo](../mercados.md).** Para una deuda D, una garantía C, U unidades por garantía entera y precio P, se liquida si `D × U × 10 000 > C × P × liquidationLtv`. La recuperación máxima redondeada al alza es `ceil(C × P × 10 000 / (U × (10 000 + bonus)))`. El importe cobrado no supera D. Las cifras de ejemplo corresponden al mercado de referencia.
+
 La cadena económica `EC-07` gestiona la liquidación de posiciones que incumplen el umbral de garantía y el reconocimiento de las pérdidas que correspondan al fondo de liquidez de Veyra.
 
 ## Objetivo
@@ -196,7 +198,7 @@ La suma de los dos abonos debe igualar la reducción de garantía bloqueada. El 
 
 ### Invariante `INV-05` - Límites de Liquidación Parcial
 
-La v0.3.0 excluye los cierres parciales. La siguiente propiedad conserva la especificación para una ampliación que los admita.
+La v0.4.0 excluye los cierres parciales. La siguiente propiedad conserva la especificación para una ampliación que los admita.
 
 Para cada ejecución parcial completada, el repago y la garantía utilizada no superan sus límites ni las cantidades disponibles inmediatamente antes de la operación. Además, la reducción total de deuda por repago y baja no supera la deuda anterior.
 
@@ -209,14 +211,14 @@ A_{\text{repago}}(l)+A_{\text{baja}}(l)\leq D_{\text{antes}}(l)
 
 **Leyenda:**
 
-- $L_{\text{parcial}}$: conjunto vacío en v0.3.0.
+- $L_{\text{parcial}}$: conjunto vacío en v0.4.0.
 - $A_{\text{repago}}(l)$: importe efectivamente aplicado al pago de deuda en la ejecución.
 - $A_{\text{baja}}(l)$: importe de la baja registrada en una ejecución.
 - $D_{\text{antes}}(l)$: deuda de la posición antes de la ejecución, actualizada al momento aplicable.
 - $G_{\text{utilizada}}(l)$ y $G_{\text{antes}}(l)$: garantía utilizada y garantía atribuida disponible antes de la ejecución.
 - $M_D(l)$ y $M_G(l)$: límites de una eventual liquidación parcial, fuera del MVP.
 
-La interfaz de v0.3.0 solo acepta el cierre total. Por tanto, el conjunto de liquidaciones parciales completadas es vacío.
+La interfaz de v0.4.0 solo acepta el cierre total. Por tanto, el conjunto de liquidaciones parciales completadas es vacío.
 
 ### Invariante `INV-06` - Integridad del Incentivo de Liquidación
 

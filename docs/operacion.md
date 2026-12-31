@@ -2,27 +2,29 @@
 
 El entorno privado simula un mercado en la máquina del operador. Requiere Forge, Cast y Anvil v1.8.3, Python 3.10 o superior y las dependencias del [despliegue](./deploy.md). Los ejemplos se ejecutan desde la raíz de Veyra con un directorio de datos hermano al repositorio. Funcionan con PowerShell y Bash.
 
+Esta guía gestiona el mercado de referencia. Los [mercados con contratos externos](./mercados.md) usan su propio manifiesto y el mismo monitor y sincronizador.
+
 ## Crear y reanudar
 
 La primera orden crea un directorio nuevo, despliega la instancia una sola vez y guarda el primer bloque recuperable. La segunda arranca el servicio en primer plano.
 
 ```sh
-python script/ops/instance.py init --home ../veyra-030
-python script/ops/instance.py start --home ../veyra-030 --port 8545
+python script/ops/instance.py init --home ../veyra-040
+python script/ops/instance.py start --home ../veyra-040 --port 8545
 ```
 
 El supervisor enlaza Anvil con `127.0.0.1`, deshabilita CORS y usa trece cuentas locales de prueba. Los cinco firmantes con permisos son emisor, administrador, oráculo, guardián y tesorería. Las otras ocho direcciones son participantes. Las cuentas desbloqueadas de Anvil permiten que un proceso con acceso al RPC actúe como cualquiera de ellas. Opera con una sola cuenta de sistema de confianza y mantén el puerto en loopback, sin túneles ni reenvíos.
 
 `instance.json` contiene el identificador de instancia, las direcciones de roles y contratos, las huellas SHA-256 del código, los hashes de las transacciones de despliegue y su primer bloque. `start` valida ese bloque, los recibos, las cuentas y el código después de cargar el checkpoint. Conserva las direcciones, los nonces y el historial. Un segundo supervisor sobre el mismo directorio se rechaza. Volver a ejecutar `init` sobre un directorio existente también falla.
 
-Para v0.3.0 crea un directorio nuevo, incluso si vienes de v0.1.0 o v0.2.0. No hay migración automática de saldos ni de préstamos. Un checkpoint restaura el bytecode y el estado del despliegue original. Conserva su copia y la revisión de código correspondiente si necesitas consultar ese historial.
+Para v0.4.0 crea un directorio nuevo, incluso si vienes de v0.1.0, v0.2.0 o v0.3.0. No hay migración automática de saldos ni de préstamos. Un checkpoint restaura el bytecode y el estado del despliegue original. Conserva su copia y la revisión de código correspondiente si necesitas consultar ese historial.
 
 ## Mantener la valoración disponible
 
 En mercados con más de ocho posiciones, deja el [sincronizador de cartera](../script/ops/sync_portfolio.py) en otra terminal. El monitor solo lee. El sincronizador sí envía transacciones con la cuenta local de prueba `payer`. Verifica primero la identidad del despliegue. Cualquier cuenta puede ejecutar `syncPortfolio` sin disponer de permisos administrativos.
 
 ```sh
-python script/ops/sync_portfolio.py --home ../veyra-030 --port 8545 --watch 10
+python script/ops/sync_portfolio.py --home ../veyra-040 --port 8545 --watch 10
 ```
 
 Sin `--watch` completa una pasada y termina. El proceso comprueba el tiempo pendiente de Anvil y prepara el minuto actual y el siguiente. Con hasta ocho préstamos la valoración directa está disponible y el proceso omite la preparación. El resultado identifica cada ventana por inicio, posiciones procesadas, total y estado completo. Se registran hash y gas de cada transacción. Al quedar preparadas ambas no se envían transacciones de mantenimiento adicionales hasta que sea necesario.
@@ -36,7 +38,7 @@ Si faltan lotes, las consultas de patrimonio y las operaciones que lo usan esper
 Para parar, interrumpe el sincronizador con Ctrl+C, suspende los envíos de los actores y ejecuta desde otra terminal:
 
 ```sh
-python script/ops/instance.py stop --home ../veyra-030
+python script/ops/instance.py stop --home ../veyra-040
 ```
 
 El supervisor comprueba el pool de transacciones, guarda el último bloque confirmado y responde con su hash antes de cerrar. Vuelve a usar `start` para retomar ese mismo mercado. En `running.json` se identifica la sesión activa y en `stopped.json` el último cierre confirmado.
@@ -46,7 +48,7 @@ El supervisor comprueba el pool de transacciones, guarda el último bloque confi
 Con la instancia en ejecución o detenida, exporta una copia a un nombre de archivo nuevo. El comando imprime el número de bloque, su hash y la huella SHA-256 del archivo completo. Conserva la huella por separado y guarda el archivo en un almacenamiento distinto al del directorio de operación para cubrir una pérdida de disco.
 
 ```sh
-python script/ops/instance.py backup --home ../veyra-030 --output ../veyra-copia-01.zip
+python script/ops/instance.py backup --home ../veyra-040 --output ../veyra-copia-01.zip
 python script/ops/instance.py restore --home ../veyra-restaurada --from ../veyra-copia-01.zip --sha256 HUELLA_DE_LA_COPIA
 python script/ops/instance.py start --home ../veyra-restaurada --port 8546
 ```

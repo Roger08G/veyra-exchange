@@ -1,14 +1,15 @@
 # Arquitectura de integración de Veyra
 
-El MVP despliega tres contratos en Anvil. `MockUSD` y `MockETH` emiten los activos de prueba. `Veyra` recibe las autorizaciones ERC-20, custodia ambos activos y ejecuta las operaciones. Sus módulos internos permiten que una apertura mueva caja, disponible, garantía, deuda, reserva e ingresos en una sola transacción. Las reglas y las unidades de cada partida se mantienen en las [ocho fichas económicas](./economic.md).
+La referencia despliega tres contratos en Anvil. `MockUSD` y `MockETH` emiten los activos de prueba. `Veyra` recibe las autorizaciones ERC-20, custodia ambos activos y ejecuta las operaciones. Sus módulos internos permiten que una apertura mueva caja, disponible, garantía, deuda, reserva e ingresos en una sola transacción. Las reglas y las unidades de cada partida se mantienen en las [ocho fichas económicas](./economic.md).
 
-La [interfaz pública](../src/interface/IVeyra.sol) reúne los dominios del mercado. El [contrato de custodia](../src/core/Veyra.sol) compone las operaciones. Las bibliotecas `Accounts`, `Loans`, `Pool`, `Portfolio`, `Redemptions`, `Risk` y `MarketPrice` gestionan el estado que se describe a continuación.
+La [interfaz pública](../src/interface/IVeyra.sol) reúne los dominios del mercado. [MarketCore](../src/core/MarketCore.sol) compone las operaciones. [Veyra](../src/core/Veyra.sol) implementa la publicación manual. [ConfiguredVeyra](../src/core/ConfiguredVeyra.sol) crea un adaptador inmutable y usa contratos ERC-20 existentes. Cada custodia conserva sus propias partidas. [Perfiles y ciclo de precio](./mercados.md). Las bibliotecas `Accounts`, `Loans`, `Pool`, `Portfolio`, `Redemptions`, `Risk` y `MarketPrice` gestionan el estado que se describe a continuación.
 
 ## Directorios
 
 | Ruta | Contenido |
 | --- | --- |
-| `src/core/` | Contrato de entrada `Veyra`, inicialización, configuración de la instancia y composición de operaciones. |
+| `src/core/` | Custodia compartida como código y dos modalidades de despliegue. Cada instancia tiene estado separado. |
+| `src/oracles/` | Adaptador de precio directo o cruzado para `IAggregatorV3`. |
 | `src/interface/` | Interfaces externas por dominio, sus eventos y errores públicos. `IVeyra` reúne las interfaces del protocolo en una ABI para integradores. |
 | `src/modules/` | Lógica interna de cuentas, pagos, planes, fondo, préstamos, liquidaciones, ingresos y precio. Cada partida tiene un único módulo responsable de escribirla. |
 | `src/security/` | Comprobaciones de identidad y permisos, protección de reentrada compartida y verificación de transferencias exactas. |
@@ -37,7 +38,8 @@ Al componer una operación, `core/` pasa a cada módulo solo los datos que neces
 | `ILoans` | Abrir, devolver y consultar por ID el titular, estado, condiciones, garantía y deuda. | Préstamos (EC-05 y EC-06) mantiene el índice de activos, el principal, el interés con su resto fraccionario y el bloqueo por posición. Los ID cerrados conservan su identidad. |
 | `ILiquidations` | Liquidar una posición identificada desde una cuenta distinta del prestatario. | Liquidaciones (EC-07) calcula elegibilidad, repago, reparto y pérdida. Cuentas, fondo y préstamos aplican sus respectivas variaciones en el mismo cierre. |
 | `ITreasury` | Consultar el retenido por token y retirarlo hacia la tesorería fija. | Ingresos (EC-08) registra los cobros de origen y descuenta el importe retirado. Solo las operaciones económicas previstas pueden registrar cobros. |
-| `IMarketConfig` | Leer activos, permisos, parámetros, precio y fecha. Publicar precio como oráculo, pausar aperturas como guardián o administrador y reanudarlas como administrador. Solo el administrador cambia la habilitación de los activos configurados. | Configuración conserva las direcciones, parámetros fijos y habilitación. El módulo de precio registra cada publicación con el tiempo del bloque. |
+| `IMarketConfig` | Leer activos, permisos, parámetros, precio y fecha. Publicar precio como oráculo de referencia, pausar aperturas como guardián o administrador y reanudarlas como administrador. Solo el administrador cambia la habilitación de los activos configurados. | Configuración conserva las direcciones, parámetros fijos y habilitación. La referencia usa el tiempo del bloque. |
+| `IExternalMarket` | Cualquier cuenta sincroniza el precio con `refreshPrice`. La publicación manual revierte. | `IPriceOracle` comprueba red, rondas, antigüedad, precisiones y cotas. La marca temporal es la más antigua de las fuentes. |
 
 El adaptador de transferencias en `security/` usa la interfaz ERC-20 y comprueba la variación real de balances. Solo el depósito y las retiradas de usuario o tesorería lo necesitan. Las operaciones internas liquidan sobre saldos ya custodiados. El código de `src/` no depende de scripts, pruebas ni funciones de emisión de los mocks. Las interfaces públicas tampoco exponen primitivas internas como acreditar un saldo, declarar una pérdida o registrar una comisión. [Permisos por actor](./security.md#permisos-por-actor)
 

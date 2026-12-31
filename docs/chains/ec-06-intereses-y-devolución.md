@@ -1,5 +1,7 @@
 # `EC-06` Intereses y Devolución
 
+> **[Mercado externo](../mercados.md).** El principal y los intereses se expresan en unidades mínimas del activo de deuda. La devolución conserva la tasa del préstamo y sigue disponible si falla el oráculo. Las cifras de ejemplo corresponden al mercado de referencia.
+
 La cadena económica `EC-06` gestiona la evolución de los intereses de los préstamos de Veyra, sus devoluciones parciales o completas y la liberación de la garantía restante al saldar la deuda.
 
 ## Objetivo
@@ -151,7 +153,7 @@ D(p,\tau)=P(p,\tau)+I_{\text{pendiente}}(p,\tau)+O(p,\tau)
 - $I_{\text{pendiente}}(p,\tau)$: interés devengado y no pagado.
 - $O(p,\tau)$: cero en el MVP. El préstamo exige exclusivamente principal e interés entero pendiente.
 
-En v0.3.0, $O=0$ durante toda la vida del préstamo. La comisión de apertura ya se cobró.
+En v0.4.0, $O=0$ durante toda la vida del préstamo. La comisión de apertura ya se cobró.
 
 ### Invariante `INV-03` - Monotonía de Intereses
 

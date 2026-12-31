@@ -28,11 +28,13 @@ Para desplegar, detener, reanudar, copiar o restaurar una instancia privada, sig
 
 ## Entrega continua en Anvil
 
+El [despliegue de activos externos](./mercados.md) acepta un perfil de mercado sobre contratos existentes en Anvil. El ensayo `python script/verify/external_market.py` genera `cache/external/report.json`.
+
 El [workflow de GitHub Actions](../.github/workflows/test.yml) utiliza permisos globales vacíos y concede lectura de contenido por trabajo. Las acciones se fijan por revisión, Foundry por versión y forge-std por el commit del submódulo. El checkout descarta las credenciales y las cuentas que firman las transacciones son las de Anvil local.
 
 | Ejecución | Validación | Evidencia |
 | --- | --- | --- |
 | Pull request, push a `main` o ejecución manual | Comprueba formato, compilación, tamaños, descubrimiento de las ocho suites, ABI y trazabilidad económica. Ejecuta Forge con semilla fija y mide el gas. | Inventario, mediciones de gas y `cache/scaling.json` con la variación por tamaño del mercado. |
-| Tras superar la validación en `main` o en una ejecución manual | Ejecuta aceptación, solvencia, capacidad y restauración con deuda viva sobre instancias aisladas en Anvil. | Cuatro informes de aceptación, uno de solvencia, uno de capacidad y uno de recuperación con conciliación y estados del monitor. Si falla un paso, se conservan los informes alcanzados. |
+| Tras superar la validación en `main` o en una ejecución manual | Ejecuta aceptación, solvencia, mercado externo, capacidad y restauración con deuda viva sobre instancias aisladas en Anvil. | Cuatro informes de aceptación, uno de solvencia, uno de mercado externo, uno de capacidad y uno de recuperación con conciliación y estados del monitor. Si falla un paso, se conservan los informes alcanzados. |
 
-La release de simulación se publica sobre el commit que superó ambos trabajos. Desde un checkout con el submódulo inicializado, `python script/release/package.py v0.3.0` empaqueta las revisiones del tag y de forge-std en `cache/release/`. El archivo `.sha256` permite verificar el ZIP antes de extraerlo. Usa `sha256sum -c veyra-v0.3.0.zip.sha256` en Linux o compara `Get-FileHash veyra-v0.3.0.zip -Algorithm SHA256` con la huella publicada en PowerShell. [Convenciones de GitHub](../AGENTS/github.md)
+La release de simulación se publica sobre el commit que superó ambos trabajos. Desde un checkout con el submódulo inicializado, `python script/release/package.py v0.4.0` empaqueta las revisiones del tag y de forge-std en `cache/release/`. El archivo `.sha256` permite verificar el ZIP antes de extraerlo. Usa `sha256sum -c veyra-v0.4.0.zip.sha256` en Linux o compara `Get-FileHash veyra-v0.4.0.zip -Algorithm SHA256` con la huella publicada en PowerShell. [Convenciones de GitHub](../AGENTS/github.md)

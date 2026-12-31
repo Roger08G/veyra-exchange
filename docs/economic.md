@@ -1,7 +1,7 @@
 
 # Cadenas económicas
 
-La v0.3.0 se ejecuta en Anvil con ocho cadenas económicas, una custodia común y un mercado MockUSD/MockETH. La misma dirección de custodia recibe las autorizaciones ERC-20, mantiene las reservas y ejecuta las salidas. Las fichas asignan responsabilidades funcionales. Una operación que afecta a varias cadenas actualiza todas sus partidas en una transacción.
+En v0.4.0 cada mercado en Anvil tiene ocho cadenas económicas y una custodia común. Las fichas y ejemplos numéricos describen el mercado de referencia MockUSD/MockETH. La misma dirección de custodia recibe las autorizaciones ERC-20, mantiene las reservas y ejecuta las salidas. En [mercados externos](./mercados.md), sustituye MockUSD por el activo de deuda y MockETH por la garantía, con las precisiones, límites, tasas, reserva y antigüedad del perfil. El precio se expresa por una unidad entera de garantía. La suscripción cuesta diez unidades enteras de deuda. Las fichas asignan responsabilidades funcionales. Una operación que afecta a varias cadenas actualiza todas sus partidas en una transacción.
 
 **Configuración de referencia en Anvil.** Las tarifas y los límites siguientes son elecciones de simulación. Se fijan al desplegar cada instancia. El oráculo publica el precio simulado. La instancia privada admite un préstamo activo por cuenta y hasta 1 000 entre todas las cuentas. El guardián o el administrador pueden pausar aperturas. Solo el administrador las reanuda. Un punto básico (pb) equivale a 1/10 000.
 

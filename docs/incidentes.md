@@ -1,9 +1,11 @@
 # Monitor e incidentes de la instancia privada
 
+En [mercados externos](./mercados.md), usa el directorio del manifiesto correspondiente. `oracle_refresh_required` pide sincronizar con el adaptador. `oracle_read_failed` exige revisar las fuentes antes de operar. Ante una caída del feed se permiten las devoluciones. El procedimiento de publicación manual solo corresponde al mercado de referencia.
+
 Con la instancia en marcha y los artefactos de Forge de este despliegue, ejecuta desde la raíz:
 
 ```powershell
-python script/ops/monitor.py --home ../veyra-030 --port 8545
+python script/ops/monitor.py --home ../veyra-040 --port 8545
 ```
 
 Una lectura imprime JSON. El código de salida es 0 para estado normal, 1 para aviso y 2 para un fallo crítico, incluido un RPC inaccesible. Para seguimiento continuo, añade `--watch 15`. El monitor vuelve a intentar la lectura en cada intervalo. La salida estándar puede redirigirse a un registro local. [Monitor](../script/ops/monitor.py)

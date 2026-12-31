@@ -1,5 +1,18 @@
 # Pruebas y criterios de aceptación
 
+## Activos externos, oráculos y perfiles
+
+La ejecución de v0.4.0 con semilla `0x7665797261` incluye 167 pruebas de Forge en 32 suites. Se mantienen los escenarios de referencia descritos a continuación.
+
+| Alcance | Evidencia |
+| --- | --- |
+| EC-01, EC-02, EC-03 y EC-08 | [Transferencias exactas y retorno opcional](../test/security/ExternalAsset.t.sol) y [pagos, suscripción, reserva y tesorería con 18 decimales](../test/integration/ExternalMarket.t.sol). |
+| EC-04, EC-05, EC-06 y EC-07 | [Cartera al máximo de exposición](../test/integration/ExternalMarket.t.sol) con 120 segundos verificados individualmente, límites por mercado, liquidación estricta, garantía de 8 decimales y aislamiento. |
+| Precio y configuración | [Validación de parámetros y escalas](../test/validation/MarketProfiles.t.sol), [indisponibilidad, caducidad, cambios de red y cola](../test/security/ExternalOracle.t.sol). |
+| Operación | `python script/verify/external_market.py` realiza 17 comprobaciones en Anvil. [Despliegue, monitor y sincronización](./mercados.md). El [control de ABI](../script/verify/market_abi.py) verifica 23 funciones mutables por custodia y ninguna en el adaptador. La modalidad externa sustituye la publicación manual por `refreshPrice`. |
+
+## Referencia local
+
 Las suites de Foundry ejercitan la custodia, los módulos y los dos tokens de prueba. El [recorrido de integración](../test/integration/MarketLifecycle.t.sol) y el [ejecutor de Anvil](../script/verify/acceptance.py) verifican los escenarios siguientes. Las fichas del [índice económico](./economic.md) definen los resultados con los que se compara cada operación.
 
 **Pruebas por operación.** Usar unidades mínimas y comparar el estado anterior y posterior. Incluir ambos tokens, saldo exacto y una unidad menos, comisión redondeada a cero, instante exacto de caducidad, precio justo en el umbral y precio caducado. Ante un fallo deben conservarse custodia, saldos, deuda, participaciones e ingresos del intento. Los casos de funciones excluidas verifican la ausencia de movimientos por esa vía.
@@ -84,7 +97,7 @@ Para medir cobertura sin mezclar la instrumentación con los presupuestos de gas
 forge coverage --exclude-tests --no-match-path "test/performance/*" --no-match-coverage "^(script|test)/" --fuzz-seed 0x7665797261
 ```
 
-Con este perfil se ejercitaron 699 de 706 líneas y 106 de 119 ramas en `src/`. Los presupuestos de gas se verifican en la compilación optimizada ordinaria.
+Con este perfil se ejercitaron 820 de 831 líneas y 121 de 136 ramas en `src/`. Los presupuestos de gas se verifican en la compilación optimizada ordinaria.
 
 ## Presupuestos de rendimiento
 
@@ -92,31 +105,33 @@ La [suite de rendimiento](../test/performance/MarketGas.t.sol) mide el gas de un
 
 | Préstamos activos | Préstamos cerrados | Consultar patrimonio | Aportar | Reembolsar |
 | ---: | ---: | ---: | ---: | ---: |
-| 0 | 0 | 9.281 | 64.695 | 67.020 |
-| 1 | 0 | 27.547 | 85.565 | 87.890 |
-| 10 | 0 | 27.547 | 85.565 | 87.890 |
-| 10 | 100 | 27.547 | 85.565 | 87.890 |
-| 99 | 0 | 27.547 | 85.565 | 87.890 |
-| 100 | 0 | 27.547 | 85.565 | 87.890 |
-| 999 | 0 | 27.547 | 85.565 | 87.890 |
-| 1 000 | 0 | 27.547 | 85.565 | 87.890 |
+| 0 | 0 | 9.326 | 64.695 | 67.064 |
+| 1 | 0 | 29.778 | 92.160 | 94.529 |
+| 10 | 0 | 29.778 | 92.160 | 94.529 |
+| 10 | 100 | 29.778 | 92.160 | 94.529 |
+| 99 | 0 | 29.778 | 92.160 | 94.529 |
+| 100 | 0 | 29.778 | 92.160 | 94.529 |
+| 999 | 0 | 29.778 | 92.160 | 94.529 |
+| 1 000 | 0 | 29.778 | 92.160 | 94.529 |
 
-Con valoración completa se exige un máximo de 40.000 de gas para consultar el patrimonio y 110.000 para aportar o reembolsar. En [v0.2.0](https://github.com/Roger08G/veyra-exchange/blob/49fddd05a4a95285599ca6460aea2ef6eeba9b0a/docs/tests.md) las tres mediciones con 100 préstamos eran 1.833.737, 1.891.777 y 1.894.102. La preparación de la ventana se contabiliza aparte. El contrato ocupa 21.310 bytes de los 24.576 permitidos.
+Con valoración completa se exige un máximo de 40.000 de gas para consultar el patrimonio y 110.000 para aportar o reembolsar. En [v0.2.0](https://github.com/Roger08G/veyra-exchange/blob/49fddd05a4a95285599ca6460aea2ef6eeba9b0a/docs/tests.md) las tres mediciones con 100 préstamos eran 1.833.737, 1.891.777 y 1.894.102. La preparación de la ventana se contabiliza aparte. El código desplegado ocupa 22.128 bytes para `Veyra`, 22.726 para `ConfiguredVeyra` y 1.863 para `ChainlinkOracle`. El límite es de 24.576 por contrato.
 
 | Operación | Gas medido | Presupuesto |
 | --- | ---: | ---: |
-| Depósito | 67.409 | 80.000 |
-| Retirada | 76.142 | 90.000 |
-| Pago | 74.497 | 90.000 |
-| Apertura con un préstamo activo | 432.129 | 590.000 |
-| Apertura con tasa máxima y 99 activos | 423.959 | 590.000 |
-| Apertura con tasa máxima y 999 activos | 423.959 | 590.000 |
-| Devolución parcial | 175.772 | 250.000 |
-| Devolución total | 214.454 | 270.000 |
-| Liquidación tras cambiar el precio | 188.802 | 280.000 |
-| Consultar riesgo con 1 000 posiciones | 27.615 | 40.000 |
-| Preparar 64 posiciones del siguiente minuto | 2.156.520 | 4.000.000 |
-| Preparar 64 posiciones con deterioro | 2.338.436 | 4.000.000 |
+| Depósito | 67.821 | 80.000 |
+| Retirada | 76.476 | 90.000 |
+| Pago | 74.448 | 90.000 |
+| Apertura con un préstamo activo | 441.718 | 590.000 |
+| Apertura con tasa máxima y 99 activos | 433.327 | 590.000 |
+| Apertura con tasa máxima y 999 activos | 433.327 | 590.000 |
+| Devolución parcial | 179.590 | 250.000 |
+| Devolución total | 218.123 | 270.000 |
+| Liquidación tras cambiar el precio | 192.818 | 280.000 |
+| Consultar riesgo con 1 000 posiciones | 29.845 | 40.000 |
+| Preparar 64 posiciones del siguiente minuto | 2.171.649 | 4.000.000 |
+| Preparar 64 posiciones con deterioro | 2.339.165 | 4.000.000 |
+
+En el [perfil externo de 18 decimales](../test/performance/ExternalGas.t.sol), la sincronización de 64 posiciones deterioradas utilizó 2.863.915 de gas con un límite de 4.000.000. Actualizar el precio de dos fuentes locales consumió 69.631 con un límite de 130.000. El coste real del adaptador también depende de los feeds elegidos.
 
 Las escrituras de préstamo actualizan los agregados y las ventanas válidas. Este coste adicional se aprecia en aperturas pequeñas y devoluciones. Los presupuestos de la tabla corresponden a los preestados medidos. Preparar dos ventanas o completar automáticamente la novena posición puede exigir más gas que una apertura con una sola ventana lista.
 
@@ -124,10 +139,10 @@ Las escrituras de préstamo actualizan los agregados y las ventanas válidas. Es
 
 | Transacción observada en Anvil | Gas del recibo |
 | --- | ---: |
-| Aportar | 77.965 |
-| Reembolsar | 102.190 |
-| Ocupar la última plaza liberada | 399.816 |
-| Solicitar reembolso | 156.404 |
-| Procesar el primer turno | 89.881 |
+| Aportar | 84.560 |
+| Reembolsar | 108.829 |
+| Ocupar la última plaza liberada | 409.148 |
+| Solicitar reembolso | 162.977 |
+| Procesar el primer turno | 96.432 |
 
-**Coste de mantenimiento.** En el primer minuto preparado tras el salto anual, 16 lotes sumaron 31.631.510 de gas. El más caro consumió 2.153.647. El siguiente minuto se preparó por adelantado con 31.518.878. El ensayo exige menos de 35 millones para cada barrido de referencia y hasta 4 millones por lote. El límite por bloque local es de 30 millones. El trabajo requiere varios bloques y crece con las posiciones activas. La reducción del coste de consulta no implica una reducción equivalente del coste total con poca actividad. [Reglas de valoración](./chains/ec-04-aportacion-y-retirada.md) · [Pruebas de capacidad](../test/regression/MarketCapacity.t.sol)
+**Coste de mantenimiento.** En el primer minuto preparado tras el salto anual, 16 lotes sumaron 31.885.655 de gas. El más caro consumió 2.168.776. El siguiente minuto se preparó por adelantado con 31.773.023. El ensayo exige menos de 35 millones para cada barrido de referencia y hasta 4 millones por lote. El límite por bloque local es de 30 millones. El trabajo requiere varios bloques y crece con las posiciones activas. La reducción del coste de consulta no implica una reducción equivalente del coste total con poca actividad. [Reglas de valoración](./chains/ec-04-aportacion-y-retirada.md) · [Pruebas de capacidad](../test/regression/MarketCapacity.t.sol)

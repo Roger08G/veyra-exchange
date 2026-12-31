@@ -1,12 +1,14 @@
 # `EC-03` Planes y Suscripciones
 
+> **[Mercado externo](../mercados.md).** La cuota es `10 × 10^d` unidades mínimas para un activo de deuda con d decimales. La tasa base del perfil se aplica a ambos planes. Las cifras de ejemplo corresponden al mercado de referencia.
+
 La cadena económica `EC-03` gestiona los planes de las cuentas de Veyra, la contratación y renovación de suscripciones, sus cambios, su caducidad y las condiciones asociadas a cada plan.
 
 ## Objetivo
 
 El objetivo de esta cadena es determinar el plan vigente de cada cuenta y proporcionar sus condiciones a las operaciones que dependen de él. También gestiona la contratación y la renovación manual del plan de pago, así como el registro de las cuotas efectivamente cobradas como ingresos del protocolo.
 
-La v0.3.0 contempla un plan básico y un plan de pago de duración fija y renovación manual.
+La v0.4.0 contempla un plan básico y un plan de pago de duración fija y renovación manual.
 
 > Tokens permitidos: [tokens](../tokens.md)
 

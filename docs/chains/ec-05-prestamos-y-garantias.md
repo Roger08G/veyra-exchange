@@ -1,12 +1,14 @@
 # `EC-05` Préstamos y Garantías
 
+> **[Mercado externo](../mercados.md).** Sean C la garantía en unidades mínimas, U las unidades por garantía entera, P el precio y D el principal. Se admite `D × U × 10 000 ≤ C × P × maxLtv`. La apertura fija las condiciones de la instancia. Las cifras de ejemplo corresponden al mercado de referencia.
+
 La cadena económica `EC-05` gestiona la apertura y el desembolso de préstamos con garantía, los límites aplicables y el bloqueo o la liberación de garantías que corresponda.
 
 ## Objetivo
 
 El objetivo de esta cadena es permitir que una cuenta solicite un préstamo respaldado por una garantía suficiente y que el fondo desembolse el capital conforme a sus límites y liquidez. La garantía debe permanecer separada de los fondos disponibles mientras respalde obligaciones, y la deuda y las condiciones del préstamo deben quedar registradas.
 
-En `v0.3.0` existe un único mercado de préstamos y cada cuenta puede tener como máximo un préstamo activo. Al abrir se fija la tasa de interés según la utilización y la comisión según el plan vigente. La devolución de la deuda corresponde a `EC-06` y la liquidación y las pérdidas, a `EC-07`.
+En `v0.4.0` cada despliegue contiene un mercado de préstamos y cada cuenta puede tener como máximo un préstamo activo por mercado. Al abrir se fija la tasa de interés según la utilización y la comisión según el plan vigente. La devolución de la deuda corresponde a `EC-06` y la liquidación y las pérdidas, a `EC-07`.
 
 > Tokens permitidos: [tokens](../tokens.md)
 
@@ -60,7 +62,7 @@ Con tasa de apertura f en puntos básicos, la comisión es `floor(P × f / 10 00
 
 Se resta la garantía C del disponible individual y total en MockETH y se suma al bloqueo de ese préstamo.
 
-La garantía se fija al abrir. La v0.3.0 permite devolver deuda durante la vida del préstamo y liberar o adjudicar la garantía al cierre.
+La garantía se fija al abrir. La v0.4.0 permite devolver deuda durante la vida del préstamo y liberar o adjudicar la garantía al cierre.
 
 ### Desembolso y Liquidez del Fondo
 
@@ -392,7 +394,7 @@ Los casos se evalúan con las direcciones y parámetros del mercado de referenci
 | `CL-16` | La garantía registrada supera el respaldo realmente custodiado o comparte indebidamente activos con otra reserva. | Se identifica un estado inconsistente respecto de la garantía. No se presupone un mecanismo de reparación ni que cada operación detecte cualquier inconsistencia previa. | `INV-02` |
 | `CL-17` | El prestatario intenta retirar del saldo disponible una garantía que sigue comprometida. | La cantidad comprometida no está disponible para la retirada. La posible liberación requiere cumplir las reglas y autorización aplicables. | `INV-06` |
 | `CL-18` | Se solicita liberar parte de la garantía durante la vida del préstamo. | Se rechaza. La garantía permanece vinculada al préstamo activo. | `INV-06`, `INV-08`, `INV-12` |
-| `CL-19` | Se solicita añadir garantía a una posición que ya supera un límite tras una caída de precio. | La v0.3.0 excluye los aumentos de garantía sobre una posición abierta. El prestatario sí puede reducir deuda mediante EC-06. | `INV-02`, `INV-08`, `INV-09` |
+| `CL-19` | Se solicita añadir garantía a una posición que ya supera un límite tras una caída de precio. | La v0.4.0 excluye los aumentos de garantía sobre una posición abierta. El prestatario sí puede reducir deuda mediante EC-06. | `INV-02`, `INV-08`, `INV-09` |
 | `CL-20` | La deuda se salda y queda garantía bloqueada. | El cierre por devolución acredita toda la garantía al disponible del prestatario en la misma transacción. | `INV-06` |
 | `CL-21` | Una operación de un prestatario ocurre mientras otro tiene deuda y garantía. | La operación no modifica la deuda ni la garantía del otro prestatario por ese hecho, aunque ambos compartan mercado o token. | `INV-02`, `INV-09` |
 

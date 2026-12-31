@@ -1,6 +1,10 @@
 
 # Tokens
 
+Cada mercado admite dos direcciones. En [mercados externos](./mercados.md), `usd()` identifica el activo de deuda y `eth()` la garantía. Ambos pueden tener de 6 a 18 decimales fijos. El despliegue valida la precisión declarada y cada operación comprueba la de los activos que utiliza. Una transferencia puede devolver `true` o ningún dato. Siempre se comprueban los cambios de saldo de ambas partes. Se excluyen los activos que alteran los saldos por rebase o descuentan una comisión al transferir.
+
+## Referencia local
+
 Veyra admite dos ERC-20 identificados por sus direcciones locales. Cada transferencia mueve exactamente las unidades solicitadas. El emisor de pruebas crea los tokens en las carteras del escenario. La emisión no modifica las partidas contables de Veyra.
 
 | Activo | Decimales | Operaciones |

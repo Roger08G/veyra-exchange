@@ -158,7 +158,7 @@ La huella de estado usada al rechazar operaciones incluye el físico y las autor
 | CL-49 | Ausencia ABI | `testUnsupportedPaymentEntrypointsRevertWithNoLedgerEffects` | La interfaz carece de modo parcial y de resultados por instrucción. |
 | CL-50 | Ausencia ABI | `testUnsupportedPaymentEntrypointsRevertWithNoLedgerEffects` | Un lote fallido completo queda excluido antes de ejecutar movimientos. |
 | CL-51 | Ausencia ABI | `testUnsupportedPaymentEntrypointsRevertWithNoLedgerEffects` | No se puede solicitar una comisión de lote. Sí se comprueba la comisión por pago individual. |
-| CL-52 | Ausencia ABI | `testUnsupportedPaymentEntrypointsRevertWithNoLedgerEffects` | La suma de importes de un lote no se calcula en v0.3.0. |
+| CL-52 | Ausencia ABI | `testUnsupportedPaymentEntrypointsRevertWithNoLedgerEffects` | La suma de importes de un lote no se calcula en v0.4.0. |
 | CL-53 | Ausencia ABI | `testUnsupportedPaymentEntrypointsRevertWithNoLedgerEffects` | No se alcanza un segundo elemento de lote. El rechazo del selector deja el estado anterior. |
 
 ## EC-03

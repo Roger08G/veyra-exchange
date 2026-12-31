@@ -1,5 +1,7 @@
 # `EC-01` Depósitos y Retiradas
 
+> **[Mercado externo](../mercados.md).** Cada custodia acepta únicamente sus dos tokens. La precisión de cada contrato debe coincidir con la declarada. Las entradas y salidas se concilian en ambos extremos incluso con retorno vacío. Las cifras de ejemplo corresponden al mercado de referencia.
+
 La cadena económica `EC-01` gestiona la entrada de tokens, el saldo disponible y la retirada de fondos.
 
 ## Objetivo
