@@ -11,6 +11,6 @@ interface IPlans {
     /// @notice annualBps is the common base rate. quoteRate includes the utilization premium.
     function planTerms(bool paid)
         external
-        pure
+        view
         returns (uint256 withdrawalBps, uint256 paymentBps, uint256 openingBps, uint256 annualBps);
 }

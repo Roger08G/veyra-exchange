@@ -11,7 +11,7 @@ interface ISolvency {
 
     function riskParameters()
         external
-        pure
+        view
         returns (
             uint256 loanCap,
             uint256 marketCap,
@@ -30,7 +30,7 @@ interface ISolvency {
         returns (uint256 principal, uint256 debt, uint256 impairment, uint256 covered, uint256 netEquity);
     function reserve() external view returns (uint256);
     function uncoveredLoss() external view returns (uint256);
-    /// @notice Permanently contribute available MockUSD to the loss reserve without minting shares.
+    /// @notice Permanently contribute available debt tokens to the loss reserve without minting shares.
     function fundReserve(uint256 amount) external;
     /// @notice Replenish realized losses for current providers from the caller's own balance.
     function recapitalize(uint256 amount) external;
@@ -39,7 +39,7 @@ interface ISolvency {
     function openLoanBounded(uint256 principal, uint256 collateral, uint256 maxAnnualBps) external returns (uint256);
     function redemptionQueue() external view returns (address head, address tail, uint256 pendingShares);
     function redemptionRequest(address provider) external view returns (uint256 shares, address next);
-    /// @notice Queue shares, not a fixed amount of MockUSD. One outstanding request per provider.
+    /// @notice Queue shares at their future redemption value. One outstanding request per provider.
     function requestRedemption(uint256 shares) external;
     function cancelRedemption() external;
     /// @notice Pay only the first provider at execution value. A zero payout cancels without burning.

@@ -32,7 +32,7 @@ interface ILoans {
         uint256 principalPaid,
         uint256 releasedCollateral
     );
-    /// @notice Borrow gross MockUSD against the caller's available MockETH. Fees reduce the net credit.
+    /// @notice Borrow debt tokens against the caller's available collateral. Fees reduce the net credit.
     function openLoan(uint256 principal, uint256 collateral) external returns (uint256 id);
     function repay(uint256 id, uint256 amount) external;
     /// @notice Close using the full debt at execution, even if the last published price has expired.

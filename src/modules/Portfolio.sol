@@ -10,15 +10,14 @@ library Portfolio {
     uint256 internal constant WINDOW = 60;
     uint256 internal constant BATCH = 64;
     uint256 internal constant DIRECT = 8;
-    uint256 private constant BITS = 21;
-    uint256 private constant LANES = 12;
-    uint256 private constant MASK = (1 << BITS) - 1;
+    // The width is fixed at deployment by the principal cap in atomic units.
+    uint256 private constant NARROW_WORDS = 5;
 
     struct Sums {
         uint256 debt;
         uint256 impairment;
-        uint256[5] debtDelta;
-        uint256[5] lossDelta;
+        uint256[15] debtDelta;
+        uint256[15] lossDelta;
     }
 
     struct Window {
@@ -71,10 +70,39 @@ library Portfolio {
         }
         Sums storage sums = slot(self, start).sums;
         uint256 offset = block.timestamp - start;
-        uint256 shift = (offset % LANES) * BITS;
-        debt = sums.debt + ((sums.debtDelta[offset / LANES] >> shift) & MASK);
-        impairment = sums.impairment + ((sums.lossDelta[offset / LANES] >> shift) & MASK);
+        (uint256 lanes, uint256 bits) = packing(loans.wide);
+        uint256 shift = (offset % lanes) * bits;
+        uint256 mask = (1 << bits) - 1;
+        debt = sums.debt + ((sums.debtDelta[offset / lanes] >> shift) & mask);
+        impairment = sums.impairment + ((sums.lossDelta[offset / lanes] >> shift) & mask);
         principal = self.principal;
+    }
+
+    function packing(bool wide) private pure returns (uint256 lanes, uint256 bits) {
+        return wide ? (uint256(4), uint256(64)) : (uint256(12), uint256(21));
+    }
+
+    function load(Window storage w, bool wide) private view returns (Sums memory sums) {
+        if (wide) return w.sums;
+        sums.debt = w.sums.debt;
+        sums.impairment = w.sums.impairment;
+        for (uint256 i; i < NARROW_WORDS; ++i) {
+            sums.debtDelta[i] = w.sums.debtDelta[i];
+            sums.lossDelta[i] = w.sums.lossDelta[i];
+        }
+    }
+
+    function save(Window storage w, Sums memory sums, bool wide) private {
+        if (wide) {
+            w.sums = sums;
+            return;
+        }
+        w.sums.debt = sums.debt;
+        w.sums.impairment = sums.impairment;
+        for (uint256 i; i < NARROW_WORDS; ++i) {
+            w.sums.debtDelta[i] = sums.debtDelta[i];
+            w.sums.lossDelta[i] = sums.lossDelta[i];
+        }
     }
 
     function sync(State storage self, Loans.State storage loans, uint256 price, uint256 start, uint256 limit)
@@ -89,11 +117,11 @@ library Portfolio {
         if (end > count) end = count;
         Window storage w = slot(self, start);
         Sums memory sums;
-        if (cursor != 0) sums = w.sums;
+        if (cursor != 0) sums = load(w, loans.wide);
         for (uint256 i = cursor; i < end; ++i) {
-            update(sums, Loans.projection(loans.positions[loans.activeIds[i]]), start, price, true);
+            update(sums, Loans.projection(loans.positions[loans.activeIds[i]]), start, price, loans, true);
         }
-        w.sums = sums;
+        save(w, sums, loans.wide);
         w.price = price;
         w.start = start;
         w.cursor = end;
@@ -113,9 +141,9 @@ library Portfolio {
             Window storage w = slot(self, start);
             if (w.start == start && w.price != 0 && w.cursor == count - 1) {
                 // Incomplete prefixes will see this new tail in a later batch.
-                Sums memory sums = w.sums;
-                update(sums, p, start, price, true);
-                w.sums = sums;
+                Sums memory sums = load(w, loans.wide);
+                update(sums, p, start, price, loans, true);
+                save(w, sums, loans.wide);
                 w.cursor = count;
             } else if (i == 0 && (count == 1 || count == DIRECT + 1)) {
                 // A direct valuation may have admitted the first loan above the fallback limit.
@@ -142,54 +170,72 @@ library Portfolio {
         for (uint256 i; i < 2; ++i) {
             Window storage w = slot(self, start);
             if (w.start == start && w.price != 0 && index < w.cursor) {
-                Sums memory sums = w.sums;
-                update(sums, old, start, w.price, false);
+                Sums memory sums = load(w, loans.wide);
+                update(sums, old, start, w.price, loans, false);
                 if (w.cursor > loans.activeIds.length) {
                     --w.cursor;
                 } else {
-                    update(sums, Loans.projection(loans.positions[loans.activeIds[index]]), start, w.price, true);
+                    update(sums, Loans.projection(loans.positions[loans.activeIds[index]]), start, w.price, loans, true);
                 }
-                w.sums = sums;
+                save(w, sums, loans.wide);
             }
             start += WINDOW;
         }
     }
 
-    function update(Sums memory sums, Loans.Projection memory p, uint256 start, uint256 price, bool add) private pure {
+    function update(
+        Sums memory sums,
+        Loans.Projection memory p,
+        uint256 start,
+        uint256 price,
+        Loans.State storage loans,
+        bool add
+    ) private view {
         // If a loan changed mid-window, only the present and future lanes are ever read.
         uint256 base = p.lastAccrued > start ? p.lastAccrued : start;
         (uint256 interest, uint256 carry) = Loans.projectAt(p, base);
-        uint256 owed = p.principal + interest;
         uint256 weight = p.principal * p.annualRateBps;
-        uint256 finalDebt = owed + (carry + weight * (WINDOW - 1 - (base - start))) / Loans.INTEREST_DENOMINATOR;
-        (uint256 recovery,) = Loans.recoverable(p.collateral, price, finalDebt);
-        uint256 lost = owed > recovery ? owed - recovery : 0;
-        sums.debt = add ? sums.debt + owed : sums.debt - owed;
-        sums.impairment = add ? sums.impairment + lost : sums.impairment - lost;
-        if (finalDebt == owed) return;
-        accumulate(sums, base - start, carry, weight, recovery > owed ? recovery - owed : 0, add);
+        uint256 headroom;
+        {
+            uint256 owed = p.principal + interest;
+            uint256 finalDebt = owed + (carry + weight * (WINDOW - 1 - (base - start))) / Loans.INTEREST_DENOMINATOR;
+            (uint256 recovery,) = Loans.recoverable(p.collateral, price, finalDebt, loans.bonusScale);
+            uint256 lost = owed > recovery ? owed - recovery : 0;
+            sums.debt = add ? sums.debt + owed : sums.debt - owed;
+            sums.impairment = add ? sums.impairment + lost : sums.impairment - lost;
+            if (finalDebt == owed) return;
+            headroom = recovery > owed ? recovery - owed : 0;
+        }
+        accumulate(sums, base - start, carry, weight, headroom, add, loans.wide);
     }
 
     /// @dev At the market caps the sum of all deltas over 59 seconds is at most
-    /// 1,000 + floor(1e12 * 1,400 * 59 / (365 days * 10,000)) < 2^21.
+    /// 1,000 + floor(1e12 * 1,400 * 59 / (365 days * 10,000)) < 2^21, or
+    /// 1,000 + floor(1e24 * 1,400 * 59 / (365 days * 10,000)) < 2^64.
     /// Each packed subtraction removes a contribution present in every affected lane.
-    function accumulate(Sums memory sums, uint256 offset, uint256 carry, uint256 weight, uint256 headroom, bool add)
-        private
-        pure
-    {
-        // The largest per-loan numerator here is below 1e16. Assemble a word in
-        // registers and touch the running totals only once per twelve timestamps.
-        for (uint256 word = offset / LANES; word < WINDOW / LANES; ++word) {
+    function accumulate(
+        Sums memory sums,
+        uint256 offset,
+        uint256 carry,
+        uint256 weight,
+        uint256 headroom,
+        bool add,
+        bool wide
+    ) private pure {
+        (uint256 lanes, uint256 bits) = packing(wide);
+        // The largest per-loan numerator here is below 1e28. Assemble a word in
+        // registers and touch the running totals only once per word.
+        for (uint256 word = offset / lanes; word < WINDOW / lanes; ++word) {
             uint256 debt = 0;
             uint256 loss = 0;
             unchecked {
-                uint256 first = word * LANES;
+                uint256 first = word * lanes;
                 uint256 i = first > offset ? 0 : offset + 1 - first;
-                for (; i < LANES; ++i) {
+                for (; i < lanes; ++i) {
                     carry += weight;
                     uint256 delta = carry / Loans.INTEREST_DENOMINATOR;
-                    debt |= delta << (i * BITS);
-                    if (delta > headroom) loss |= (delta - headroom) << (i * BITS);
+                    debt |= delta << (i * bits);
+                    if (delta > headroom) loss |= (delta - headroom) << (i * bits);
                 }
             }
             sums.debtDelta[word] = add ? sums.debtDelta[word] + debt : sums.debtDelta[word] - debt;

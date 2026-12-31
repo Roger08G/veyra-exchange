@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 import {FullMath} from "../libraries/FullMath.sol";
 
-/// @dev EC-04. Shares and cash are in minimal MockUSD units; valuation uses pre-operation equity.
+/// @dev EC-04. Shares and cash are in minimal debt token units; valuation uses pre-operation equity.
 library Pool {
     error InvalidPoolState();
     error ZeroAmount();

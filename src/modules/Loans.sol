@@ -5,14 +5,8 @@ import {FullMath} from "../libraries/FullMath.sol";
 
 /// @dev EC-05 through EC-07. All amounts use the native units of their respective tokens.
 library Loans {
-    uint256 internal constant MAX_ACTIVE_LOANS = 1000;
-    uint256 internal constant MAX_LTV_BPS = 6_000;
-    uint256 internal constant LIQUIDATION_LTV_BPS = 7_500;
-    uint256 internal constant BONUS_BPS = 500;
     uint256 private constant BPS = 10_000;
     uint256 internal constant INTEREST_DENOMINATOR = BPS * 365 days;
-    uint256 private constant LTV_SCALE = 1e18 * BPS;
-    uint256 private constant BONUS_SCALE = (1e18 * (BPS + BONUS_BPS)) / BPS;
 
     error InvalidLoanTerms();
     error ActiveLoanExists();
@@ -55,6 +49,12 @@ library Loans {
     }
 
     struct State {
+        uint64 collateralUnit;
+        uint64 bonusScale;
+        uint16 maxLtv;
+        uint16 liquidationLtv;
+        uint16 limit;
+        bool wide;
         uint256 lastId;
         uint256 totalCollateral;
         mapping(address => uint256) activeId;
@@ -74,6 +74,22 @@ library Loans {
         uint256 principalPaid;
     }
 
+    function configure(
+        State storage self,
+        uint256 unit,
+        uint16 maxLtv,
+        uint16 liquidationLtv,
+        uint16 bonus,
+        uint16 limit
+    ) internal {
+        // Validated by Risk.valid: unit <= 1e18 and bonus <= 10_000.
+        self.collateralUnit = uint64(unit);
+        self.bonusScale = uint64(unit * (BPS + bonus) / BPS);
+        self.maxLtv = maxLtv;
+        self.liquidationLtv = liquidationLtv;
+        self.limit = limit;
+    }
+
     function open(
         State storage self,
         address borrower,
@@ -87,8 +103,8 @@ library Loans {
             revert InvalidLoanTerms();
         }
         if (self.activeId[borrower] != 0) revert ActiveLoanExists();
-        if (self.activeIds.length >= MAX_ACTIVE_LOANS) revert ActiveLoanLimitReached();
-        if (FullMath.scaledProductLessThan(collateral, price, MAX_LTV_BPS, principal, LTV_SCALE)) {
+        if (self.activeIds.length >= self.limit) revert ActiveLoanLimitReached();
+        if (FullMath.scaledProductLessThan(collateral, price, self.maxLtv, principal, self.collateralUnit * BPS)) {
             revert OpeningLtvExceeded();
         }
 
@@ -133,7 +149,7 @@ library Loans {
             principal += position.principal;
             debt += owed;
             if (price != 0) {
-                (uint256 recovery,) = recoverable(position.collateral, price, owed);
+                (uint256 recovery,) = recoverable(position.collateral, price, owed, self.bonusScale);
                 impairment += owed - recovery;
             }
         }
@@ -203,14 +219,14 @@ library Loans {
         }
     }
 
-    function recoverable(uint256 collateral, uint256 price, uint256 debt)
+    function recoverable(uint256 collateral, uint256 price, uint256 debt, uint256 bonusScale)
         internal
         pure
         returns (uint256 amount, bool seizeAll)
     {
         // Compare wide products before division so an uncapped recovery need not fit uint256.
-        seizeAll = FullMath.scaledProductLessThan(collateral, price, 1, debt, BONUS_SCALE);
-        amount = seizeAll ? FullMath.mulDivUp(collateral, price, BONUS_SCALE) : debt;
+        seizeAll = FullMath.scaledProductLessThan(collateral, price, 1, debt, bonusScale);
+        amount = seizeAll ? FullMath.mulDivUp(collateral, price, bonusScale) : debt;
     }
 
     function liquidate(State storage self, address liquidator, uint256 id, uint256 price)
@@ -224,16 +240,16 @@ library Loans {
         (uint256 interest,) = projectActive(position);
         uint256 debt = position.principal + interest;
         uint256 collateral = position.collateral;
-        if (!FullMath.scaledProductLessThan(collateral, price, LIQUIDATION_LTV_BPS, debt, LTV_SCALE)) {
+        if (!FullMath.scaledProductLessThan(collateral, price, self.liquidationLtv, debt, self.collateralUnit * BPS)) {
             revert NotLiquidatable();
         }
 
         bool seizeAll;
-        (settlement.repaid, seizeAll) = recoverable(collateral, price, debt);
+        (settlement.repaid, seizeAll) = recoverable(collateral, price, debt, self.bonusScale);
         if (seizeAll) {
             settlement.seized = collateral;
         } else {
-            settlement.seized = FullMath.mulDivUp(debt, BONUS_SCALE, price);
+            settlement.seized = FullMath.mulDivUp(debt, self.bonusScale, price);
         }
         settlement.borrower = position.borrower;
         settlement.debt = debt;

@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Risk} from "./Risk.sol";
 import {ExactTransfer} from "../security/ExactTransfer.sol";
 import {FullMath} from "../libraries/FullMath.sol";
 
 library Accounts {
-    uint256 internal constant PLAN_PRICE = 10e6;
     uint256 internal constant PLAN_DURATION = 30 days;
 
     struct State {
@@ -39,13 +37,9 @@ library Accounts {
         if (amount != 0) self.revenue[token] += amount;
     }
 
-    function terms(bool paid)
-        internal
-        pure
-        returns (uint256 withdrawalBps, uint256 paymentBps, uint256 openingBps, uint256 annualBps)
-    {
-        if (paid) return (5, 5, 50, Risk.BASE_RATE);
-        return (10, 20, 100, Risk.BASE_RATE);
+    function terms(bool paid) internal pure returns (uint256 withdrawalBps, uint256 paymentBps, uint256 openingBps) {
+        if (paid) return (5, 5, 50);
+        return (10, 20, 100);
     }
 
     function fee(uint256 gross, uint256 bps) internal pure returns (uint256) {
@@ -67,7 +61,7 @@ library Accounts {
         returns (uint256 charge)
     {
         if (gross == 0) revert ZeroAmount();
-        (uint256 bps,,,) = terms(isPaid(self, user));
+        (uint256 bps,,) = terms(isPaid(self, user));
         charge = fee(gross, bps);
         debit(self, user, token, gross);
         collect(self, token, charge);
@@ -82,14 +76,14 @@ library Accounts {
             revert InvalidPayee();
         }
         if (gross == 0) revert ZeroAmount();
-        (, uint256 bps,,) = terms(isPaid(self, sender));
+        (, uint256 bps,) = terms(isPaid(self, sender));
         charge = fee(gross, bps);
         debit(self, sender, usd, gross);
         credit(self, recipient, usd, gross - charge);
         collect(self, usd, charge);
     }
 
-    function subscribe(State storage self, address user, address usd, bool renewal)
+    function subscribe(State storage self, address user, address usd, bool renewal, uint256 price)
         internal
         returns (uint256 start, uint256 end)
     {
@@ -100,8 +94,8 @@ library Accounts {
         }
         start = block.timestamp < previousEnd ? previousEnd : block.timestamp;
         end = start + PLAN_DURATION;
-        debit(self, user, usd, PLAN_PRICE);
-        collect(self, usd, PLAN_PRICE);
+        debit(self, user, usd, price);
+        collect(self, usd, price);
         self.expiresAt[user] = end;
     }
 

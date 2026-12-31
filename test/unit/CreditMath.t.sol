@@ -13,6 +13,10 @@ contract CreditMathTest is Test {
     Loans.State private loans;
     Pool.State private pool;
 
+    function setUp() public {
+        loans.configure(1 ether, 6000, 7500, 500, 1000);
+    }
+
     /// EC-04 / INV-02 / CL-17 and EC-07 / INV-02 / CL-04.
     function testFuzzProductsAgainstNativeIntegers(uint96 a, uint96 b, uint32 scale, uint96 c, uint96 d) public pure {
         uint256 product = uint256(a) * b;

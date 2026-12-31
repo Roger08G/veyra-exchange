@@ -12,12 +12,14 @@ interface IMarketConfig {
     error InvalidPrice();
     error StalePrice();
     error OpeningsArePaused();
+    function debtDecimals() external view returns (uint8);
+    function collateralDecimals() external view returns (uint8);
     function usd() external view returns (address);
     function eth() external view returns (address);
     function admin() external view returns (address);
     function oracle() external view returns (address);
     function guardian() external view returns (address);
-    function maxActiveLoans() external pure returns (uint256);
+    function maxActiveLoans() external view returns (uint256);
     function openingsPaused() external view returns (bool);
     function pauseOpenings() external;
     function resumeOpenings() external;
@@ -26,11 +28,11 @@ interface IMarketConfig {
     function setEnabled(address token, bool value) external;
     function price() external view returns (uint256);
     function priceUpdatedAt() external view returns (uint256);
-    /// @param value Minimal MockUSD units per whole MockETH.
+    /// @param value Minimal debt units per whole collateral token (manual market only).
     function publishPrice(uint256 value) external;
     function parameters()
         external
-        pure
+        view
         returns (
             uint256 planPrice,
             uint256 planDuration,
