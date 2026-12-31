@@ -34,7 +34,7 @@ Los casos de fronteras aritméticas con tarifas fuera del perfil, estados prepar
 
 ## Solvencia y liquidez
 
-`python script/verify/solvency.py` despliega un mercado independiente. Dos proveedores aportan 150 y 50. Al abrir por 100 contra 1 MockETH se retienen 0,8 y se reservan 0,2. Ambos solicitan salir. La primera petición supera la caja. Con 32 transacciones y 35 comprobaciones se verifica que fallan la ejecución sin fondos, la salida directa y una nueva apertura. Con precio de 52,5 se recuperan 50 y H vale 150,2 antes y después de liquidar. Tras una recapitalización voluntaria de 10, un tercero procesa ambos turnos por 120,15 y 40,05. Se concilian las custodias y se cierra el contador de pérdidas al salir el último proveedor. [Informe reproducible](../script/verify/solvency.py)
+`python script/verify/solvency.py` despliega un mercado independiente. Dos proveedores aportan 150 y 50. Al abrir por 100 contra 1 MockETH se retienen 0,8 y se reservan 0,2. Ambos solicitan salir. La primera petición supera la caja. Con 32 transacciones y 37 comprobaciones se verifica que fallan la ejecución sin fondos, la salida directa y una nueva apertura. Con precio de 52,5 se recuperan 50 y H vale 150,2 antes y después de liquidar. Tras una recapitalización voluntaria de 10, un tercero procesa ambos turnos por 120,15 y 40,05. Se concilian las custodias y se cierra el contador de pérdidas al salir el último proveedor. [Informe reproducible](../script/verify/solvency.py)
 
 | Dominio | Prueba de regresión | Resultado comprobado |
 | --- | --- | --- |
@@ -43,6 +43,19 @@ Los casos de fronteras aritméticas con tarifas fuera del perfil, estados prepar
 | EC-04 | `RedemptionTest` | Orden de ejecución, cancelaciones, precio caducado, redondeo a cero y conservación de participaciones. |
 
 [Casos de solvencia](../test/regression/Solvency.t.sol) · [Modelo contable independiente](../test/support/EconomicHandler.sol)
+
+## Contabilidad agregada y escalabilidad
+
+La [regresión de cartera](../test/regression/Portfolio.t.sol) contrasta los 120 segundos de dos ventanas consecutivas con la suma individual, incluido el instante en que una deuda supera su recuperación. Se prueban las fronteras entre palabras empaquetadas, exposición máxima, precios repetidos y distintos, huecos por cierre, cambios entre lotes, restos, reversiones y reapertura. El [modelo independiente](../test/support/EconomicHandler.sol) comprueba además el principal agregado, el peso anual, las deudas y el deterioro tras secuencias de acciones y sincronizaciones parciales.
+
+```sh
+forge build --sizes
+forge test -vvv --color never --fuzz-seed 0x7665797261 > cache/tests.log
+python script/verify/scaling.py cache/tests.log
+python script/verify/capacity.py
+```
+
+El [control de escalabilidad](../script/verify/scaling.py) exige mediciones para 1, 10, 99, 100, 999 y 1 000 préstamos activos, incluido un historial de 100 cierres. Falla si las lecturas, aportaciones o reembolsos con la ventana lista se separan en más de 1 000 unidades de gas entre tamaños. Aplica la misma tolerancia entre la apertura 100 y la 1 000. La CI conserva `cache/scaling.json`. El informe de Anvil registra el coste total y máximo por lote de la preparación.
 
 ## Suites de Foundry
 
@@ -71,7 +84,7 @@ Para medir cobertura sin mezclar la instrumentación con los presupuestos de gas
 forge coverage --exclude-tests --no-match-path "test/performance/*" --no-match-coverage "^(script|test)/" --fuzz-seed 0x7665797261
 ```
 
-Con este perfil se ejercitaron 562 de 567 líneas y 90 de 102 ramas en `src/`. Los presupuestos de gas se verifican en la compilación optimizada ordinaria.
+Con este perfil se ejercitaron 699 de 706 líneas y 106 de 119 ramas en `src/`. Los presupuestos de gas se verifican en la compilación optimizada ordinaria.
 
 ## Presupuestos de rendimiento
 
@@ -79,26 +92,42 @@ La [suite de rendimiento](../test/performance/MarketGas.t.sol) mide el gas de un
 
 | Préstamos activos | Préstamos cerrados | Consultar patrimonio | Aportar | Reembolsar |
 | ---: | ---: | ---: | ---: | ---: |
-| 0 | 0 | 9.247 | 64.683 | 67.008 |
-| 1 | 0 | 27.383 | 85.423 | 87.748 |
-| 10 | 0 | 191.597 | 249.637 | 251.962 |
-| 10 | 100 | 191.597 | 249.637 | 251.962 |
-| 99 | 0 | 1.815.491 | 1.873.531 | 1.875.856 |
-| 100 | 0 | 1.833.737 | 1.891.777 | 1.894.102 |
+| 0 | 0 | 9.281 | 64.695 | 67.020 |
+| 1 | 0 | 27.547 | 85.565 | 87.890 |
+| 10 | 0 | 27.547 | 85.565 | 87.890 |
+| 10 | 100 | 27.547 | 85.565 | 87.890 |
+| 99 | 0 | 27.547 | 85.565 | 87.890 |
+| 100 | 0 | 27.547 | 85.565 | 87.890 |
+| 999 | 0 | 27.547 | 85.565 | 87.890 |
+| 1 000 | 0 | 27.547 | 85.565 | 87.890 |
 
-Con N préstamos activos, el presupuesto comprobado es 14.000 + 22.000 × N para consultar el patrimonio y 90.000 + 22.000 × N para aportar o reembolsar. Se exige además que el runtime de Veyra quepa en 24.576 bytes. CI hace fallar la prueba al superar el presupuesto.
+Con valoración completa se exige un máximo de 40.000 de gas para consultar el patrimonio y 110.000 para aportar o reembolsar. En [v0.2.0](https://github.com/Roger08G/veyra-exchange/blob/49fddd05a4a95285599ca6460aea2ef6eeba9b0a/docs/tests.md) las tres mediciones con 100 préstamos eran 1.833.737, 1.891.777 y 1.894.102. La preparación de la ventana se contabiliza aparte. El contrato ocupa 21.310 bytes de los 24.576 permitidos.
 
 | Operación | Gas medido | Presupuesto |
 | --- | ---: | ---: |
-| Depósito | 67.454 | 80.000 |
+| Depósito | 67.409 | 80.000 |
 | Retirada | 76.142 | 90.000 |
-| Pago | 74.430 | 90.000 |
-| Apertura con un préstamo activo | 361.313 | 390.000 |
-| Apertura limitada con 99 activos | 2.149.651 | 2.568.000 |
-| Devolución parcial | 70.724 | 85.000 |
-| Devolución total | 129.242 | 155.000 |
-| Liquidación | 169.069 | 170.000 |
+| Pago | 74.497 | 90.000 |
+| Apertura con un préstamo activo | 432.129 | 590.000 |
+| Apertura con tasa máxima y 99 activos | 423.959 | 590.000 |
+| Apertura con tasa máxima y 999 activos | 423.959 | 590.000 |
+| Devolución parcial | 175.772 | 250.000 |
+| Devolución total | 214.454 | 270.000 |
+| Liquidación tras cambiar el precio | 188.802 | 280.000 |
+| Consultar riesgo con 1 000 posiciones | 27.615 | 40.000 |
+| Preparar 64 posiciones del siguiente minuto | 2.156.520 | 4.000.000 |
+| Preparar 64 posiciones con deterioro | 2.338.436 | 4.000.000 |
 
-El contrato impone un máximo de 100 posiciones activas. La valoración y la admisión recorren esas posiciones para proyectar intereses y deterioros. El contrato desplegado ocupa 17.060 bytes. Los cierres retiran su ID del índice de activos. En el máximo admitido, el presupuesto por llamada de aportación o reembolso es de 2.290.000 gas frente a los 30.000.000 de gas por bloque del escenario local. El rechazo de la apertura 101 y la recuperación de capacidad tras un cierre se verifican por separado. [Capacidad y cierre](../test/regression/MarketCapacity.t.sol) · [Regla de valoración](./chains/ec-04-aportacion-y-retirada.md)
+Las escrituras de préstamo actualizan los agregados y las ventanas válidas. Este coste adicional se aprecia en aperturas pequeñas y devoluciones. Los presupuestos de la tabla corresponden a los preestados medidos. Preparar dos ventanas o completar automáticamente la novena posición puede exigir más gas que una apertura con una sola ventana lista.
 
-Para comprobar el límite con transacciones firmadas, ejecutar `python script/verify/capacity.py`. El escenario crea una instancia de Anvil, abre 100 préstamos con titulares distintos, presenta la solicitud 101 y verifica su reversión. Después de un año simulado, los recibos registran 1.884.177 gas al aportar y 1.908.402 al reembolsar. Durante la pausa una devolución completa libera una plaza, que vuelve a ocuparse con el ID 101 al reanudar. Con las 100 plazas ocupadas, solicitar turno cuesta 1.962.560 gas y procesarlo tras una nueva aportación cuesta 1.896.071. La configuración, los recibos y las comprobaciones quedan en `cache/capacity/report.json`. [Escenario reproducible de capacidad](../script/verify/capacity.py)
+**Medición en Anvil.** El [escenario de capacidad](../script/verify/capacity.py) abre 1 000 préstamos de 10 MockUSD en 40 bloques con titulares distintos y rechaza el intento 1 001. Al cabo de un año comprueba la suma exacta de las deudas y el cambio de minuto. Una devolución con precio caducado y crédito pausado libera la plaza que ocupa el ID 1 001 al reanudar. Se procesa una salida en cola tras incorporar liquidez. El ensayo cambia el precio, observa la valoración pendiente y usa el sincronizador y el monitor de la instancia privada para comprobar el deterioro de las 1 000 posiciones.
+
+| Transacción observada en Anvil | Gas del recibo |
+| --- | ---: |
+| Aportar | 77.965 |
+| Reembolsar | 102.190 |
+| Ocupar la última plaza liberada | 399.816 |
+| Solicitar reembolso | 156.404 |
+| Procesar el primer turno | 89.881 |
+
+**Coste de mantenimiento.** En el primer minuto preparado tras el salto anual, 16 lotes sumaron 31.631.510 de gas. El más caro consumió 2.153.647. El siguiente minuto se preparó por adelantado con 31.518.878. El ensayo exige menos de 35 millones para cada barrido de referencia y hasta 4 millones por lote. El límite por bloque local es de 30 millones. El trabajo requiere varios bloques y crece con las posiciones activas. La reducción del coste de consulta no implica una reducción equivalente del coste total con poca actividad. [Reglas de valoración](./chains/ec-04-aportacion-y-retirada.md) · [Pruebas de capacidad](../test/regression/MarketCapacity.t.sol)

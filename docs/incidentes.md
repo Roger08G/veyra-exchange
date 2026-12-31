@@ -3,12 +3,12 @@
 Con la instancia en marcha y los artefactos de Forge de este despliegue, ejecuta desde la raíz:
 
 ```powershell
-python script/ops/monitor.py --home "$env:LOCALAPPDATA/Veyra/simulacion" --port 8545
+python script/ops/monitor.py --home ../veyra-030 --port 8545
 ```
 
 Una lectura imprime JSON. El código de salida es 0 para estado normal, 1 para aviso y 2 para un fallo crítico, incluido un RPC inaccesible. Para seguimiento continuo, añade `--watch 15`. El monitor vuelve a intentar la lectura en cada intervalo. La salida estándar puede redirigirse a un registro local. [Monitor](../script/ops/monitor.py)
 
-El monitor identifica la cadena por el bloque de despliegue, las cuentas, los recibos y las huellas del bytecode. Usa el mismo bloque para leer todas las partidas y verifica su hash al final. Por cada posición activa contrasta deuda, principal, interés y garantía. Con precio válido muestra las posiciones que superan estrictamente el umbral de liquidación. Con precio caducado o ausente devuelve `liquidatableIds: null`. Los importes del informe están en unidades mínimas.
+El monitor identifica la cadena por el bloque de despliegue, las cuentas, los recibos y las huellas del bytecode. Usa el mismo bloque para leer todas las partidas y verifica su hash al final. Reconstruye principal, peso anual, deuda, garantía y deterioro con páginas de hasta 64 posiciones en el mismo bloque. Cuando la ventana no está lista y hay más de ocho activos, devuelve `equity: null` y la suma independiente en `portfolio.reconstructedEquity`. Esta suma sirve para diagnóstico. No habilita operaciones. Con precio válido muestra las posiciones que superan estrictamente el umbral de liquidación. Con precio caducado o ausente devuelve `liquidatableIds: null`. Los importes del informe están en unidades mínimas.
 
 | Señal | Actuación |
 | --- | --- |
@@ -17,10 +17,12 @@ El monitor identifica la cadena por el bloque de despliegue, las cuentas, los re
 | Excedente sin atribuir | Identifica la transferencia externa mediante recibos. El exceso permanece separado. Distribuirlo como ingreso o como rendimiento alteraría las obligaciones reconocidas. |
 | Precio próximo a caducar, ausente o caducado | El oráculo comprueba unidades y publica el precio de la simulación. Se avisa a partir de 3 240 segundos de edad. A los 3 600 aún es válido. Con más de 3 600 segundos fallan aperturas, liquidaciones y operaciones sobre participaciones con préstamos activos. Se puede cancelar turno y devolver deuda. Los tiempos corresponden al bloque observado. Si la cadena está inactiva y el precio caducaría al minar, el monitor avisa por separado a partir del timestamp del bloque pendiente. La elegibilidad de las posiciones se calcula en el último bloque confirmado. |
 | Posición liquidable | Confirma precio y deuda del bloque, saldo MockUSD del liquidador y diferencia con el umbral. La transacción vuelve a calcular los tres importes al ejecutarse. Comprueba en el recibo el repago, la baja y la garantía adjudicada o devuelta. La alerta no envía transacciones. |
+| `portfolio_sync_required` o `next_portfolio_pending` | Comprueba `portfolio.current` y `portfolio.next`. Ejecuta el [sincronizador](./operacion.md) y confirma que el contador procesado alcanza el total. La segunda alerta avisa al pasar la mitad del minuto si el siguiente sigue incompleto. |
+| `invalid_portfolio_progress`, `portfolio_totals_mismatch` o `position_totals_mismatch` | Pausa aperturas, conserva bloque, JSON y checkpoint. Compara los IDs paginados, los recibos de aperturas y cierres y el precio con el estado restaurado. Una discrepancia contable requiere investigación independiente del progreso de carga. |
 | `impaired_portfolio` | Confirma el precio. Compara `impairment` y `covered` con las recuperaciones de EC-07 y la reserva. Se suspenden las aperturas aunque la reserva cubra el deterioro. |
 | `redemptions_pending` | Lee `redemptionQueue` y comprueba la caja para el primer turno. Cualquier cuenta puede procesarlo. Si falta caja hay que esperar una entrada o que el titular cancele. |
 | `unreplenished_loss` | Concilia `LossSettled` y el contador `uncoveredLoss`. Solo una cuenta que acepte aportar su propio saldo puede recapitalizar hasta el déficit pendiente, sin recibir participaciones. |
-| Caja agotada, capacidad o pausa | Coteja caja, patrimonio y pasivos. A partir de 90 préstamos se avisa. Al llegar a 100 solo un cierre libera una plaza. La falta de caja puede impedir un reembolso aunque el patrimonio sea positivo. |
+| Caja agotada, capacidad o pausa | Coteja caja, patrimonio y pasivos. A partir de 900 préstamos se avisa. Al llegar a 1 000 solo un cierre libera una plaza. La falta de caja puede impedir un reembolso aunque el patrimonio sea positivo. |
 
 ## Pausar y reanudar
 

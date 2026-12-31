@@ -1,9 +1,9 @@
 
 # Cadenas económicas
 
-La v0.2.0 se ejecuta en Anvil con ocho cadenas económicas, una custodia común y un mercado MockUSD/MockETH. La misma dirección de custodia recibe las autorizaciones ERC-20, mantiene las reservas y ejecuta las salidas. Las fichas asignan responsabilidades funcionales. Una operación que afecta a varias cadenas actualiza todas sus partidas en una transacción.
+La v0.3.0 se ejecuta en Anvil con ocho cadenas económicas, una custodia común y un mercado MockUSD/MockETH. La misma dirección de custodia recibe las autorizaciones ERC-20, mantiene las reservas y ejecuta las salidas. Las fichas asignan responsabilidades funcionales. Una operación que afecta a varias cadenas actualiza todas sus partidas en una transacción.
 
-**Configuración de referencia en Anvil.** Las tarifas y los límites siguientes son elecciones de simulación. Se fijan al desplegar cada instancia. El oráculo publica el precio simulado. La instancia privada admite un préstamo activo por cuenta y hasta 100 entre todas las cuentas. El guardián o el administrador pueden pausar aperturas. Solo el administrador las reanuda. Un punto básico (pb) equivale a 1/10 000.
+**Configuración de referencia en Anvil.** Las tarifas y los límites siguientes son elecciones de simulación. Se fijan al desplegar cada instancia. El oráculo publica el precio simulado. La instancia privada admite un préstamo activo por cuenta y hasta 1 000 entre todas las cuentas. El guardián o el administrador pueden pausar aperturas. Solo el administrador las reanuda. Un punto básico (pb) equivale a 1/10 000.
 
 | Parámetro | Básico | De pago |
 | --- | ---: | ---: |
@@ -32,6 +32,10 @@ Cada comisión se redondea hacia abajo en unidades mínimas del activo. El plan 
 **Economía de los planes.** Con 10 000 MockUSD de principal durante 365 días al 8 %, sin amortización y a igual utilización, ambos planes devengan 800 para el fondo. El básico cuesta 900 sumando 100 de apertura. Si se compra un solo periodo de pago al abrir, el coste es 860 sumando 50 y la cuota de 10. De esos cobros iniciales la tesorería recibe 80 o 50, respectivamente, y la reserva 20 o 10. El descuento se financia con menores cobros iniciales, sin reducir el rendimiento contractual del fondo. La cuota iguala el ahorro de apertura por sí sola con 2 000 de principal. Es un ejemplo de simulación. Ni el rendimiento ni la suficiencia de la reserva están garantizados.
 
 **Valoración.** `riskSnapshot` proyecta la deuda por posición. La recuperación estimada es el menor entre esa deuda y el valor de la garantía dividido entre 1,05, redondeado hacia arriba en unidades mínimas. El deterioro bruto suma los déficits individuales. El [patrimonio de EC-04](./chains/ec-04-aportacion-y-retirada.md) es caja más deuda menos deterioro bruto más la parte cubierta por la reserva. Se requiere precio vigente para operar participaciones con préstamos activos.
+
+**Contabilidad agregada.** `portfolioTotals` mantiene la suma del principal vivo y la suma de cada principal por su tasa anual en puntos básicos. El primer valor determina la exposición. El segundo expresa la velocidad de devengo antes del redondeo. La [valoración de EC-04](./chains/ec-04-aportacion-y-retirada.md) preserva el redondeo por préstamo preparando 60 valores por minuto. Se lee el que corresponde al segundo de ejecución. Cada llamada de mantenimiento incorpora hasta 64 posiciones. El coste total de preparar una ventana crece con el número de posiciones vivas.
+
+Con hasta ocho préstamos se permite una lectura directa si falta la ventana. Con más, una valoración incompleta impide cotizar, abrir, aportar, solicitar, ejecutar o realizar un reembolso directo. Se puede completar sin permisos especiales. Los cambios de precio invalidan ambas ventanas. La cobertura, la caja y los ingresos se consultan en el momento de la operación. [Procedimiento del operador](./operacion.md)
 
 **Conciliación por token.** El saldo ERC-20 de la custodia es la suma de los disponibles de usuarios, las garantías bloqueadas, la caja libre del fondo, la reserva de pérdidas en MockUSD, los ingresos retenidos y cualquier excedente directo sin atribuir. La caja solo existe en MockUSD y la garantía solo en MockETH. Deudas y participaciones representan derechos sobre activos, no tokens adicionales en custodia. El fondo soporta la pérdida sin cobertura. El dinero disponible de otras cuentas sigue respaldado.
 

@@ -2,7 +2,7 @@
 
 El MVP despliega tres contratos en Anvil. `MockUSD` y `MockETH` emiten los activos de prueba. `Veyra` recibe las autorizaciones ERC-20, custodia ambos activos y ejecuta las operaciones. Sus módulos internos permiten que una apertura mueva caja, disponible, garantía, deuda, reserva e ingresos en una sola transacción. Las reglas y las unidades de cada partida se mantienen en las [ocho fichas económicas](./economic.md).
 
-La [interfaz pública](../src/interface/IVeyra.sol) reúne los dominios del mercado. El [contrato de custodia](../src/core/Veyra.sol) compone las operaciones. Las bibliotecas `Accounts`, `Loans`, `Pool`, `Redemptions`, `Risk` y `MarketPrice` gestionan el estado que se describe a continuación.
+La [interfaz pública](../src/interface/IVeyra.sol) reúne los dominios del mercado. El [contrato de custodia](../src/core/Veyra.sol) compone las operaciones. Las bibliotecas `Accounts`, `Loans`, `Pool`, `Portfolio`, `Redemptions`, `Risk` y `MarketPrice` gestionan el estado que se describe a continuación.
 
 ## Directorios
 
@@ -24,13 +24,14 @@ La [interfaz pública](../src/interface/IVeyra.sol) reúne los dominios del merc
 
 Las interfaces declaran lo que pueden llamar usuarios, scripts e integradores. La implementación en `core/` comprueba el actor y coordina funciones internas de los módulos. Cada módulo recibe su porción de almacenamiento por referencia. Los módulos no se llaman a través de la ABI pública ni se asignan permisos entre contratos. Los scripts y las pruebas de integración entran por la misma ABI que los usuarios.
 
-Al componer una operación, `core/` pasa a cada módulo solo los datos que necesita. Por ejemplo, para reembolsar participaciones obtiene la deuda proyectada de préstamos y se la pasa al fondo para valorar el reembolso. Préstamos y fondo pueden así compartir la misma valoración sin importarse mutuamente. Las bibliotecas de cálculo operan sobre argumentos explícitos, lo que permite reutilizarlas y probar sus redondeos por separado.
+Al componer una operación, `core/` pasa a cada módulo solo los datos que necesita. Por ejemplo, para reembolsar participaciones obtiene el patrimonio de la valoración agregada y lo pasa al fondo para calcular el importe. Préstamos y fondo pueden así compartir la misma valoración sin importarse mutuamente. Las bibliotecas de cálculo operan sobre argumentos explícitos, lo que permite reutilizarlas y probar sus redondeos por separado.
 
 | Interfaz | Entradas y consultas | Módulo responsable |
 | --- | --- | --- |
 | `IAccounts` | Depositar, retirar y consultar disponible individual y total por token. | Cuentas (EC-01) actualiza ambas cifras en la misma operación, también cuando otro dominio necesita cargar o abonar un disponible. |
 | `IPayments` | Pagar en MockUSD desde la cuenta del emisor. | Pagos (EC-02) calcula el reparto con el plan vigente y coordina cuentas e ingresos. El evento identifica el pago. |
 | `IPlans` | Contratar, renovar y consultar vigencia y caducidad. | Planes (EC-03) mantiene el periodo del titular y resuelve las condiciones aplicables en un instante. |
+| [`IPortfolio`](../src/interface/IPortfolio.sol) | Consultar totales, parámetros, progreso y páginas. Avanzar la valoración del minuto actual o siguiente. | [`Portfolio`](../src/modules/Portfolio.sol) mantiene los agregados y los dos prefijos. `Loans` conserva las posiciones canónicas y proyecta el interés. |
 | `ISolvency` | Cotización, tasa máxima, exposición, valoración, reserva, recapitalización y cola. | `Risk` calcula admisión y reparto. `Loans` proyecta la cartera. `Pool` conserva reserva y pérdidas. `Redemptions` enlaza solicitudes con inserción y cancelación O(1). |
 | `IPool` | Aportar, reembolsar y consultar caja, patrimonio, participaciones y suministro. | Fondo (EC-04) escribe la caja y las participaciones. Para valorar el fondo usa la deuda proyectada menos el deterioro sin cobertura al mismo instante. |
 | `ILoans` | Abrir, devolver y consultar por ID el titular, estado, condiciones, garantía y deuda. | Préstamos (EC-05 y EC-06) mantiene el índice de activos, el principal, el interés con su resto fraccionario y el bloqueo por posición. Los ID cerrados conservan su identidad. |
@@ -41,6 +42,12 @@ Al componer una operación, `core/` pasa a cada módulo solo los datos que neces
 El adaptador de transferencias en `security/` usa la interfaz ERC-20 y comprueba la variación real de balances. Solo el depósito y las retiradas de usuario o tesorería lo necesitan. Las operaciones internas liquidan sobre saldos ya custodiados. El código de `src/` no depende de scripts, pruebas ni funciones de emisión de los mocks. Las interfaces públicas tampoco exponen primitivas internas como acreditar un saldo, declarar una pérdida o registrar una comisión. [Permisos por actor](./security.md#permisos-por-actor)
 
 Para integrarse por ABI, `deposit(token, amount)` requiere una autorización ERC-20 previa a la custodia. `supply(amount)`, `pay(recipient, gross)` y `repay(id, amount)` utilizan el disponible interno en MockUSD. `redeem(shares)` abona MockUSD al disponible del proveedor. `repayAll(id)` calcula el importe de cierre al ejecutar. Las cantidades de MockUSD y participaciones usan 6 decimales, y las de MockETH usan 18. El campo `status` de `loan(id)` vale 1 para un préstamo activo, 2 para uno devuelto y 3 para uno liquidado. La consulta de un ID inexistente revierte.
+
+### Escritura y lectura de la cartera
+
+La apertura añade una posición al final de `activeIds`. `Portfolio.opened` aumenta principal y peso anual y añade la posición a las ventanas completas. Una ventana parcial incorporará esa posición al llegar a la cola. Antes de devolver o liquidar, la custodia conserva el índice y seis campos económicos originales. `Portfolio.changed` aplica la diferencia a los totales y corrige el prefijo de cada ventana afectada. Un fallo posterior de saldo o transferencia revierte también estos cambios.
+
+Una consulta de `riskSnapshot` lee el total y los incrementos del segundo en curso. Los límites, el coste por lote y las reglas de activación se especifican en [EC-04](./chains/ec-04-aportacion-y-retirada.md). Para contrastar posiciones desde un cliente, `portfolioPage(offset, limit)` entrega ID, estado, principal, interés, deuda, garantía y tasa. Se debe fijar el mismo bloque en todas las páginas porque un cierre puede mover la última posición a otro índice.
 
 ### Ejemplo de integración de una apertura
 

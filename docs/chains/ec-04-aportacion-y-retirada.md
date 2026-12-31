@@ -123,7 +123,17 @@ A_{\text{origen}}(o)=A_{\text{destino}}(o)+C_{\text{protocolo}}(o)
 
 Al aportar, el disponible del proveedor disminuye y la caja aumenta. Al reembolsar se invierten ambos movimientos. En los dos sentidos se actualiza por el mismo importe el total disponible de MockUSD.
 
-La valoración de referencia para las pruebas recorre los préstamos activos. La implementación puede mantener un índice de posiciones activas o una representación equivalente siempre que reproduzca esa suma exacta. Un cierre retira el ID de la valoración y conserva su historial.
+La referencia recorre las posiciones vivas y suma las deudas y déficits individuales. En v0.3.0 la ejecución ordinaria utiliza dos ventanas de 60 segundos alineadas al minuto de la marca temporal Unix. Una contiene el segundo de ejecución y la otra permite preparar el minuto siguiente. La ventana futura no puede fijar el precio de una operación anterior.
+
+**Construcción por lotes.** `portfolioStatus(next)` devuelve inicio, número procesado, total actual y estado completo. Cualquier cuenta puede ejecutar `syncPortfolio(next, limit)` con un límite entre 1 y 64. El contrato elige el inicio, el precio publicado y el siguiente índice. `PortfolioSynced` identifica el minuto, el precio y el progreso resultante. Repetir una ventana completa no duplica importes. La sincronización no mueve tokens ni fija el interés del prestatario.
+
+**Precisión por segundo.** Para cada posición se usa como base el mayor entre el comienzo del minuto y su última actualización. En esa base se proyectan la deuda entera D y el resto r. Para cada segundo posterior con desplazamiento s respecto a la base, el incremento de deuda es `floor((r + principal × tasa × s) / (365 días en segundos × 10 000))`. El incremento de deterioro es la parte de ese aumento que supera la recuperación todavía disponible. Las sumas base y sus incrementos se mantienen por separado. Tras cambiar una posición a mitad del minuto solo se leen los segundos presentes o futuros.
+
+Los incrementos se guardan en cinco palabras por magnitud, con doce campos de 21 bits por palabra. En 59 segundos la suma está acotada por `1 000 + floor(10^12 × 1 400 × 59 / 315 360 000 000)` unidades mínimas. El primer término admite un resto por posición. La cota es inferior a `2^21` y el deterioro adicional nunca supera el incremento de deuda. La resta retira el mismo aporte de cada campo. Cambiar límites o duración exige volver a comprobar esta cota.
+
+**Cambios entre lotes.** Cada ventana cubre un prefijo de los IDs activos. Al modificar una posición ya procesada se sustituye su contribución. Al cerrar, si el último ID ya estaba incluido se acorta el prefijo. Si estaba fuera y ocupa un hueco ya procesado, se suma el ID desplazado. Un cierre fuera del prefijo no altera sus importes. Una apertura se suma de inmediato a ventanas completas. Una publicación a precio distinto invalida ambas ventanas, incluso si después se vuelve al precio inicial. Renovar la misma cotización conserva el progreso.
+
+**Disponibilidad.** Una ventana completa permite leer la valoración en coste constante. Con hasta ocho préstamos se puede reconstruir el resultado directamente. Al abrir el noveno se prepara el minuto actual si hace falta. Para más de ocho, las lecturas económicas y operaciones que necesitan H revierten con `PortfolioNotReady` hasta completar la ventana. No se utiliza una suma parcial. Cancelar turno, devolver, liquidar con precio válido, dotar reserva o recapitalizar no requiere esta lectura. La vigencia del precio se verifica por separado. [Casos de cartera](../../test/regression/Portfolio.t.sol)
 
 ### Invariante `INV-02` - Integridad de Participaciones
 

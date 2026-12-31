@@ -2,16 +2,16 @@
 
 Esta matriz acompaña las fichas EC-04 a EC-07. Cada fila reúne casos que comparten una aserción o una exclusión de diseño. Los preestados sintéticos se construyen con un contrato de prueba o con almacenamiento de Foundry. El modelo stateful comprueba las secuencias generadas y las pruebas de frontera fijan los importes indicados. Una exclusión de la ABI comprueba las firmas disponibles, sin contar como ejecución de una operación hipotética.
 
-Ejecuta `forge test` y `python script/verify/market_abi.py` desde la raíz. Los recibos se comprueban con `python script/verify/acceptance.py`. [Pruebas de frontera nuevas](../../test/validation/PoolAndCreditCases.t.sol) · [Modelo independiente](../../test/support/EconomicHandler.sol) · [Superficie pública](../../script/verify/market_abi.py)
+Ejecuta `forge test` y `python script/verify/market_abi.py` desde la raíz. Los recibos se comprueban con `python script/verify/acceptance.py`. [Contabilidad agregada y límites de ventana](../../test/regression/Portfolio.t.sol) · [Mercado de 1 000 posiciones](../../script/verify/capacity.py) [Pruebas de frontera nuevas](../../test/validation/PoolAndCreditCases.t.sol) · [Modelo independiente](../../test/support/EconomicHandler.sol) · [Superficie pública](../../script/verify/market_abi.py)
 
 ## EC-04
 
 | Identificadores | Evidencia | Propiedad o motivo de exclusión |
 | --- | --- | --- |
 | INV-01, INV-02, INV-06, INV-09 | `invariant_CustodyPositionsAndEquityMatchIndependentModel` | Custodia, saldos y suma de participaciones por cuenta frente al modelo. |
-| INV-03, INV-04, INV-05 | `testPoolUnitsRoundingCashAndAtomicity`, `testExitBeforeAndAfterLiquidationSharesTheSameMarkedLoss` | El valor previo determina las unidades y la caja limita el reembolso. |
+| INV-03, INV-04, INV-05 | `testPoolUnitsRoundingCashAndAtomicity`, `testExitBeforeAndAfterLiquidationSharesTheSameMarkedLoss`, `testEverySecondMatchesIndividualRoundingAndCrossing`, `testFullMarketCapAcrossPackedWordsAndLosses` | El valor previo determina las unidades y la caja limita el reembolso. |
 | INV-07, INV-08 | `testInterestFirstOneUnitAndRepaymentAtExecution`, `test_AcceptanceWithLossAndFinalExternalWithdrawals` | El cobro reclasifica interés en caja. El deterioro sin cobertura reduce el patrimonio antes del cierre. |
-| INV-10 | `testPoolUnitsRoundingCashAndAtomicity`, `testSyntheticAccountingFaultsRollbackAllLegs` | Un fallo previo o tardío revierte las partidas del fondo. |
+| INV-10 | `testPoolUnitsRoundingCashAndAtomicity`, `testSyntheticAccountingFaultsRollbackAllLegs`, `testRollbackRestoresBothWindowsAfterRepaymentOrLiquidation`, `testUnfinishedValuationBlocksOnlyDependentOperations` | Un fallo previo o tardío revierte las partidas del fondo. |
 
 | Identificadores | Evidencia | Propiedad o motivo de exclusión |
 | --- | --- | --- |
@@ -36,13 +36,13 @@ Ejecuta `forge test` y `python script/verify/market_abi.py` desde la raíz. Los 
 | INV-01, INV-02, INV-06, INV-09 | `testWalletTokensCannotPayOrPledge`, `invariant_CustodyPositionsAndEquityMatchIndependentModel` | Garantía propia efectivamente bloqueada y aislamiento por posición. |
 | INV-03, INV-07, INV-08 | `test_ExactLtvAndOneUnitAcrossBothThresholds`, `test_StaleOracleDoesNotBlockRepaymentOrAllowLiquidation`, `testOpenUsesCurrentPriceCashCollateralAndWholeUnits` | LTV, escalas y validez del último precio al ejecutar. |
 | INV-04, INV-10 | `testOpenUsesCurrentPriceCashCollateralAndWholeUnits`, `testSubscriptionDiscountComesFromFeesOnly`, `test_AcceptanceWithLossAndFinalExternalWithdrawals` | El principal bruto se distribuye entre neto, reserva e ingreso. El descuento de apertura mantiene la curva de interés común. |
-| INV-05 | `test_OpeningIsAtomicAndOnlyOneLoanCanRemainActivePerBorrower`, `test_ClosedIdCannotSettleAnotherLoanAndInsufficientCashIsAtomic` | Un solo ID activo por titular y un ID nuevo al reabrir. |
+| INV-05 | `test_OpeningIsAtomicAndOnlyOneLoanCanRemainActivePerBorrower`, `test_ClosedIdCannotSettleAnotherLoanAndInsufficientCashIsAtomic`, `testModifiedPrefixSwapAndUnprocessedClose` | Un solo ID activo por titular y un ID nuevo al reabrir. |
 | INV-11 | `test_PaidTermsSurviveExpiryAndManualRenewals` | Se conservan tasa y comisión originales. |
 | INV-12 | `testSyntheticAccountingFaultsRollbackAllLegs`, `test_OpeningIsAtomicAndOnlyOneLoanCanRemainActivePerBorrower` | Fallo tardío del ingreso y fallo de bloqueo revierten el préstamo. |
 
 | Identificadores | Evidencia | Propiedad o motivo de exclusión |
 | --- | --- | --- |
-| CL-01–CL-04, CL-30 | `test_OpeningIsAtomicAndOnlyOneLoanCanRemainActivePerBorrower`, `test_ClosedIdCannotSettleAnotherLoanAndInsufficientCashIsAtomic`, `testOneWeiCollateralLiquidationAndLaterSurplus` | El identificador activo bloquea otra apertura. Devolver o liquidar libera la cuenta. Los ID de posiciones cerradas permanecen distintos. |
+| CL-01–CL-04, CL-30 | `test_OpeningIsAtomicAndOnlyOneLoanCanRemainActivePerBorrower`, `test_ClosedIdCannotSettleAnotherLoanAndInsufficientCashIsAtomic`, `testModifiedPrefixSwapAndUnprocessedClose`, `testOneWeiCollateralLiquidationAndLaterSurplus` | El identificador activo bloquea otra apertura. Devolver o liquidar libera la cuenta. Los ID de posiciones cerradas permanecen distintos. |
 | CL-05, CL-07, CL-12–CL-14, CL-17–CL-19, CL-39 | `market_abi.py`, `testWalletTokensCannotPayOrPledge`, `test_OpeningIsAtomicAndOnlyOneLoanCanRemainActivePerBorrower` | El único origen de garantía es el disponible propio en MockETH. El desembolso va al disponible propio en MockUSD. No hay ajustes de garantía, desembolso externo ni otra obligación que reutilice ese bloqueo. |
 | CL-06 | `test_AllMutationsUseTheSameCustodyLock`, `test_OpeningIsAtomicAndOnlyOneLoanCanRemainActivePerBorrower` | Dos llamadas se serializan. La segunda apertura falla y el cerrojo cubre la entrada anidada. |
 | CL-08–CL-11, CL-25–CL-29, CL-35–CL-38, CL-40, CL-41 | `testPostDrawCeilingAndFixedRate`, `testOpenUsesCurrentPriceCashCollateralAndWholeUnits`, `test_ExactLtvAndOneUnitAcrossBothThresholds`, `testOneWeiCollateralLiquidationAndLaterSurplus` | Ceros, unidades mínimas, garantía insuficiente por una unidad, frontera de LTV y rechazo al agotar la caja por el límite de utilización. El mercado usa escalas 6/18 y admite una comisión redondeada a cero. |

@@ -27,6 +27,8 @@ En esta cadena intervienen los siguientes actores:
 
 Cada préstamo activo registra principal, interés entero pendiente, resto fraccionario, tasa anual de apertura y última marca de tiempo.
 
+La contabilidad de EC-04 proyecta esos campos al mismo segundo para cada préstamo. La suma de los productos de principal por tasa se usa para conciliar el devengo sin redondear. Dividir la suma una sola vez podría generar unidades de deuda que ningún prestatario debe. Preparar una ventana no escribe la marca de devengo ni el resto de ninguna posición. Una devolución modifica los agregados en la misma transacción incluso cuando la cartera se está procesando por lotes.
+
 El interés del MVP es **simple sobre el principal pendiente**. Si una devolución reduce el principal, los periodos anteriores y posteriores deben calcularse con el principal que corresponda a cada intervalo. El interés acumulado no se suma automáticamente al principal como base de nuevos intereses.
 
 La deuda pendiente, los fondos recibidos para devolverla, la liquidez del fondo, los ingresos del protocolo y la garantía bloqueada son partidas diferenciadas. Cada devolución completada debe quedar vinculada al préstamo, al importe efectivamente recibido y a la reducción de los componentes de deuda que correspondan.
@@ -149,7 +151,7 @@ D(p,\tau)=P(p,\tau)+I_{\text{pendiente}}(p,\tau)+O(p,\tau)
 - $I_{\text{pendiente}}(p,\tau)$: interés devengado y no pagado.
 - $O(p,\tau)$: cero en el MVP. El préstamo exige exclusivamente principal e interés entero pendiente.
 
-En v0.2.0, $O=0$ durante toda la vida del préstamo. La comisión de apertura ya se cobró.
+En v0.3.0, $O=0$ durante toda la vida del préstamo. La comisión de apertura ya se cobró.
 
 ### Invariante `INV-03` - Monotonía de Intereses
 

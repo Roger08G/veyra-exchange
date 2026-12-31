@@ -6,7 +6,7 @@ La cadena económica `EC-05` gestiona la apertura y el desembolso de préstamos 
 
 El objetivo de esta cadena es permitir que una cuenta solicite un préstamo respaldado por una garantía suficiente y que el fondo desembolse el capital conforme a sus límites y liquidez. La garantía debe permanecer separada de los fondos disponibles mientras respalde obligaciones, y la deuda y las condiciones del préstamo deben quedar registradas.
 
-En `v0.2.0` existe un único mercado de préstamos y cada cuenta puede tener como máximo un préstamo activo. Al abrir se fija la tasa de interés según la utilización y la comisión según el plan vigente. La devolución de la deuda corresponde a `EC-06` y la liquidación y las pérdidas, a `EC-07`.
+En `v0.3.0` existe un único mercado de préstamos y cada cuenta puede tener como máximo un préstamo activo. Al abrir se fija la tasa de interés según la utilización y la comisión según el plan vigente. La devolución de la deuda corresponde a `EC-06` y la liquidación y las pérdidas, a `EC-07`.
 
 > Tokens permitidos: [tokens](../tokens.md)
 
@@ -32,7 +32,7 @@ Cada apertura crea un ID único de préstamo que nunca se reutiliza. Se asocian 
 
 El principal bruto P es la deuda inicial. El fondo entrega P de su caja. El prestatario recibe P menos la comisión F. La reserva aumenta en `floor(F × 2000 / 10000)` y EC-08 recibe el resto. Se redondea por operación, después de calcular F.
 
-La admisión comprueba caja y precio vigente, mercado habilitado, aperturas sin pausa, menos de 100 posiciones, cola vacía y deterioro bruto cero. El máximo individual son 100 000 MockUSD y el agregado de principal es 1 000 000. Con A de principal vivo antes de abrir, `U = ceil(10000 × (A + P) / (caja + A))`. Se excluyen intereses, reserva e ingresos. Por encima de 9 000 pb se rechaza. Estos límites se aplican al conceder, sin exigir que la utilización se mantenga tras un reembolso.
+La admisión exige la valoración disponible de EC-04 y comprueba caja y precio vigente, mercado habilitado, aperturas sin pausa, menos de 1 000 posiciones, cola vacía y deterioro bruto cero. El máximo individual son 100 000 MockUSD y el agregado de principal es 1 000 000. Con A de principal vivo antes de abrir, `U = ceil(10000 × (A + P) / (caja + A))`. Se excluyen intereses, reserva e ingresos. Por encima de 9 000 pb se rechaza. Estos límites se aplican al conceder, sin exigir que la utilización se mantenga tras un reembolso.
 
 La tasa es 800 pb hasta 6 000 pb de utilización y `800 + floor((U − 6000) / 5)` después. `quoteRate(P)` simula la admisión del mercado sin comprobar la cuenta ni su garantía. `openLoanBounded` impone además la tasa máxima del prestatario. `openLoan` acepta hasta 1 400 pb. Ambas entradas vuelven a comprobar las condiciones en ejecución.
 
@@ -40,7 +40,7 @@ La garantía bloqueada para un préstamo debe distinguirse del saldo disponible 
 
 El fondo mantiene separadas su liquidez disponible y las cantidades comprometidas en préstamos, conforme a `EC-04`. El desembolso y el reconocimiento del crédito deben contabilizarse sin atribuir al fondo fondos ajenos ni confundir la salida de liquidez con una pérdida.
 
-En la instancia privada, cada cuenta admite una posición activa y el mercado admite hasta 100 simultáneas. Al alcanzar el límite o pausar aperturas, el contrato conserva las vías de devolución y liquidación. Cada cierre libera una plaza.
+En la instancia privada, cada cuenta admite una posición activa y el mercado admite hasta 1 000 simultáneas. Al alcanzar el límite o pausar aperturas, el contrato conserva las vías de devolución y liquidación. Cada cierre libera una plaza. `portfolioTotals` suma principal y peso anual en el mismo movimiento que abre, amortiza o da de baja la deuda. Un pago exclusivo de intereses mantiene ambas cifras.
 
 El oráculo publica un precio positivo p en unidades mínimas de MockUSD por MockETH entero, estampado con el tiempo del bloque. La ejecución requiere `0 ≤ ahora − publicación ≤ 3 600` segundos. Una nueva publicación válida sustituye a la anterior incluso dentro del mismo bloque. Una publicación de cero revierte y conserva el último precio y su fecha. Antes de la primera publicación, y desde el segundo 3 601 sin actualizar, se rechazan aperturas y liquidaciones.
 
@@ -60,7 +60,7 @@ Con tasa de apertura f en puntos básicos, la comisión es `floor(P × f / 10 00
 
 Se resta la garantía C del disponible individual y total en MockETH y se suma al bloqueo de ese préstamo.
 
-La garantía se fija al abrir. La v0.2.0 permite devolver deuda durante la vida del préstamo y liberar o adjudicar la garantía al cierre.
+La garantía se fija al abrir. La v0.3.0 permite devolver deuda durante la vida del préstamo y liberar o adjudicar la garantía al cierre.
 
 ### Desembolso y Liquidez del Fondo
 
@@ -392,7 +392,7 @@ Los casos se evalúan con las direcciones y parámetros del mercado de referenci
 | `CL-16` | La garantía registrada supera el respaldo realmente custodiado o comparte indebidamente activos con otra reserva. | Se identifica un estado inconsistente respecto de la garantía. No se presupone un mecanismo de reparación ni que cada operación detecte cualquier inconsistencia previa. | `INV-02` |
 | `CL-17` | El prestatario intenta retirar del saldo disponible una garantía que sigue comprometida. | La cantidad comprometida no está disponible para la retirada. La posible liberación requiere cumplir las reglas y autorización aplicables. | `INV-06` |
 | `CL-18` | Se solicita liberar parte de la garantía durante la vida del préstamo. | Se rechaza. La garantía permanece vinculada al préstamo activo. | `INV-06`, `INV-08`, `INV-12` |
-| `CL-19` | Se solicita añadir garantía a una posición que ya supera un límite tras una caída de precio. | La v0.2.0 excluye los aumentos de garantía sobre una posición abierta. El prestatario sí puede reducir deuda mediante EC-06. | `INV-02`, `INV-08`, `INV-09` |
+| `CL-19` | Se solicita añadir garantía a una posición que ya supera un límite tras una caída de precio. | La v0.3.0 excluye los aumentos de garantía sobre una posición abierta. El prestatario sí puede reducir deuda mediante EC-06. | `INV-02`, `INV-08`, `INV-09` |
 | `CL-20` | La deuda se salda y queda garantía bloqueada. | El cierre por devolución acredita toda la garantía al disponible del prestatario en la misma transacción. | `INV-06` |
 | `CL-21` | Una operación de un prestatario ocurre mientras otro tiene deuda y garantía. | La operación no modifica la deuda ni la garantía del otro prestatario por ese hecho, aunque ambos compartan mercado o token. | `INV-02`, `INV-09` |
 

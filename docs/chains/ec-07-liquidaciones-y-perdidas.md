@@ -67,7 +67,7 @@ El disponible total de MockETH aumenta por C. Los abonos a liquidador y prestata
 
 Al mismo instante y precio, EC-04 ya ha descontado la pérdida sin cobertura. El cierre sustituye la posición por R y la cobertura en caja. Si quedan otras posiciones se vuelve a limitar su cobertura a la reserva restante. H no varía por el mero cierre.
 
-El cierre es definitivo. Una recapitalización de EC-04 no reabre la deuda ni implica un cobro posterior al prestatario.
+El cierre se puede ejecutar con una ventana incompleta siempre que el precio sea válido. Se corrigen los prefijos procesados de EC-04, el principal agregado y su peso anual. El cierre es definitivo. Una recapitalización de EC-04 no reabre la deuda ni implica un cobro posterior al prestatario.
 
 ## Validaciones y Restricciones
 
@@ -196,7 +196,7 @@ La suma de los dos abonos debe igualar la reducción de garantía bloqueada. El 
 
 ### Invariante `INV-05` - Límites de Liquidación Parcial
 
-La v0.2.0 excluye los cierres parciales. La siguiente propiedad conserva la especificación para una ampliación que los admita.
+La v0.3.0 excluye los cierres parciales. La siguiente propiedad conserva la especificación para una ampliación que los admita.
 
 Para cada ejecución parcial completada, el repago y la garantía utilizada no superan sus límites ni las cantidades disponibles inmediatamente antes de la operación. Además, la reducción total de deuda por repago y baja no supera la deuda anterior.
 
@@ -209,14 +209,14 @@ A_{\text{repago}}(l)+A_{\text{baja}}(l)\leq D_{\text{antes}}(l)
 
 **Leyenda:**
 
-- $L_{\text{parcial}}$: conjunto vacío en v0.2.0.
+- $L_{\text{parcial}}$: conjunto vacío en v0.3.0.
 - $A_{\text{repago}}(l)$: importe efectivamente aplicado al pago de deuda en la ejecución.
 - $A_{\text{baja}}(l)$: importe de la baja registrada en una ejecución.
 - $D_{\text{antes}}(l)$: deuda de la posición antes de la ejecución, actualizada al momento aplicable.
 - $G_{\text{utilizada}}(l)$ y $G_{\text{antes}}(l)$: garantía utilizada y garantía atribuida disponible antes de la ejecución.
 - $M_D(l)$ y $M_G(l)$: límites de una eventual liquidación parcial, fuera del MVP.
 
-La interfaz de v0.2.0 solo acepta el cierre total. Por tanto, el conjunto de liquidaciones parciales completadas es vacío.
+La interfaz de v0.3.0 solo acepta el cierre total. Por tanto, el conjunto de liquidaciones parciales completadas es vacío.
 
 ### Invariante `INV-06` - Integridad del Incentivo de Liquidación
 
