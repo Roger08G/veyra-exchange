@@ -125,7 +125,7 @@ A_{\text{origen}}(o)=A_{\text{destino}}(o)+C_{\text{protocolo}}(o)
 
 Al aportar, el disponible del proveedor disminuye y la caja aumenta. Al reembolsar se invierten ambos movimientos. En los dos sentidos se actualiza por el mismo importe el total disponible de MockUSD.
 
-La referencia recorre las posiciones vivas y suma las deudas y déficits individuales. En v0.4.0 la ejecución ordinaria utiliza dos ventanas de 60 segundos alineadas al minuto de la marca temporal Unix. Una contiene el segundo de ejecución y la otra permite preparar el minuto siguiente. La ventana futura no puede fijar el precio de una operación anterior.
+La referencia recorre las posiciones vivas y suma las deudas y déficits individuales. En v0.5.0 la ejecución ordinaria utiliza dos ventanas de 60 segundos alineadas al minuto de la marca temporal Unix. Una contiene el segundo de ejecución y la otra permite preparar el minuto siguiente. La ventana futura no puede fijar el precio de una operación anterior.
 
 **Construcción por lotes.** `portfolioStatus(next)` devuelve inicio, número procesado, total actual y estado completo. Cualquier cuenta puede ejecutar `syncPortfolio(next, limit)` con un límite entre 1 y 64. El contrato elige el inicio, el precio publicado y el siguiente índice. `PortfolioSynced` identifica el minuto, el precio y el progreso resultante. Repetir una ventana completa no duplica importes. La sincronización no mueve tokens ni fija el interés del prestatario.
 

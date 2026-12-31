@@ -1,4 +1,4 @@
-# Mercados externos en v0.4.0
+# Mercados externos en v0.5.0
 
 Cada despliegue tiene su propia custodia, sus permisos, un fondo, una reserva, una cola, suscripciones y préstamos. Una cuenta puede tener un préstamo activo **por mercado**. Ni la garantía ni las pérdidas se comparten entre instancias. Los permisos ERC-20 se conceden a la dirección de la custodia elegida.
 
@@ -6,6 +6,8 @@ Cada despliegue tiene su propia custodia, sus permisos, un fondo, una reserva, u
 | --- | --- | --- | --- |
 | Referencia | [Veyra](../src/core/Veyra.sol) | El publicador local llama a `publishPrice` | [Instancia privada](./operacion.md) |
 | Activos existentes | [ConfiguredVeyra](../src/core/ConfiguredVeyra.sol) | [Adaptador](../src/oracles/ChainlinkOracle.sol) de una o dos fuentes | [Perfil JSON](../script/deploy/market.example.json) |
+
+Cada modalidad crea su propio [motor de riesgo y liquidaciones](./riesgo.md). En el perfil externo, los dos tokens enteros mínimos para dividir una ejecución se expresan como `2 × 10^d` unidades de deuda. Las garantías se ajustan en unidades del activo de garantía.
 
 Ambas modalidades usan [MarketCore](../src/core/MarketCore.sol) y las ocho [cadenas económicas](./economic.md). El perfil se valida al construir el mercado y queda fijo. Cambiar tokens, roles, límites, fuentes o red exige otro despliegue. Los saldos y préstamos anteriores se mantienen en el contrato original.
 
@@ -23,7 +25,7 @@ El [ensayo](../script/verify/external_market.py) inicia un Anvil efímero en un 
 
 1. Usa un Anvil con ID 31337, autominado activo, al menos seis cuentas locales y los contratos ERC-20 y feeds ya desplegados. Conserva el nodo durante la operación. Evita mezclarlo con el directorio de una instancia de referencia.
 2. Copia [market.example.json](../script/deploy/market.example.json) como `../mi-mercado.json`. Sustituye las cuatro direcciones, verifica las unidades y ajusta límites y cuentas. Los índices de `accounts` seleccionan cuentas distintas de `eth_accounts`. El desplegador paga la creación y `payer` mantiene la valoración. El administrador habilita activos y reanuda aperturas, el guardián puede pausarlas y la tesorería retira ingresos.
-3. Ejecuta los comandos siguientes con un directorio de destino nuevo. El primer comando despliega la custodia y su adaptador, contrasta los parámetros y graba `instance.json` con direcciones, roles, bloque, recibo y huellas del código. El segundo comprueba el mercado en un mismo bloque. El tercero puede mantenerse en otra terminal mientras el nodo esté activo.
+3. Ejecuta los comandos siguientes con un directorio de destino nuevo. El primer comando despliega la custodia, su motor de riesgo y su adaptador, contrasta los parámetros y graba `instance.json` con direcciones, roles, bloque, recibo y huellas del código. El segundo comprueba el mercado en un mismo bloque. El tercero puede mantenerse en otra terminal mientras el nodo esté activo.
 
 ```sh
 python script/deploy/external.py --profile ../mi-mercado.json --home ../mercado-a --port 8545

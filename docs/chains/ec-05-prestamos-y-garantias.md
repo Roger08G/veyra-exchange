@@ -8,7 +8,7 @@ La cadena económica `EC-05` gestiona la apertura y el desembolso de préstamos 
 
 El objetivo de esta cadena es permitir que una cuenta solicite un préstamo respaldado por una garantía suficiente y que el fondo desembolse el capital conforme a sus límites y liquidez. La garantía debe permanecer separada de los fondos disponibles mientras respalde obligaciones, y la deuda y las condiciones del préstamo deben quedar registradas.
 
-En `v0.4.0` cada despliegue contiene un mercado de préstamos y cada cuenta puede tener como máximo un préstamo activo por mercado. Al abrir se fija la tasa de interés según la utilización y la comisión según el plan vigente. La devolución de la deuda corresponde a `EC-06` y la liquidación y las pérdidas, a `EC-07`.
+En `v0.5.0` cada despliegue contiene un mercado de préstamos y cada cuenta puede tener como máximo un préstamo activo por mercado. Al abrir se fija la tasa de interés según la utilización y la comisión según el plan vigente. La devolución de la deuda corresponde a `EC-06` y la liquidación y las pérdidas, a `EC-07`.
 
 > Tokens permitidos: [tokens](../tokens.md)
 
@@ -62,7 +62,9 @@ Con tasa de apertura f en puntos básicos, la comisión es `floor(P × f / 10 00
 
 Se resta la garantía C del disponible individual y total en MockETH y se suma al bloqueo de ese préstamo.
 
-La garantía se fija al abrir. La v0.4.0 permite devolver deuda durante la vida del préstamo y liberar o adjudicar la garantía al cierre.
+El bloqueo inicial puede cambiar durante la vida del préstamo. El titular usa `addCollateral(id, amount)` desde su disponible incluso con el precio caducado o una pausa activa. Para `removeCollateral(id, amount)` se requieren las dos pausas desactivadas, una cotización vigente y una garantía posterior de al menos `ceil(D × U × 10 000 / (P × maxLtv))`. D incluye interés entero proyectado. El desbloqueo se acredita al disponible. Ambos importes han de ser positivos.
+
+El ajuste conserva el ID, la deuda y sus condiciones, el resto fraccionario y la fecha del último devengo. Se actualizan el total bloqueado y las valoraciones de EC-04 que incluyan el préstamo. [Vista de riesgo](../riesgo.md) · [Pruebas de ajuste y liquidación](../../test/integration/RiskLifecycle.t.sol)
 
 ### Desembolso y Liquidez del Fondo
 
@@ -76,7 +78,7 @@ El abono es una reclasificación respaldada por la caja del fondo, autorizada se
 
 La evolución del interés simple sobre el principal pendiente y las devoluciones parciales o totales corresponden a `EC-06`. Al saldar la deuda, esa cadena gestiona la liberación de la garantía restante conforme a sus reglas; `EC-05` debe mantener los estados y límites necesarios para reflejarla.
 
-Al incumplir el umbral de EC-07, una liquidación puede cerrar la posición y asignar la garantía.
+Al incumplir el umbral de EC-07, una liquidación puede reducir la deuda y el bloqueo o cerrar la posición. Solo el cierre libera la plaza.
 
 Una cuenta puede volver a abrir tras confirmarse el cierre por devolución total o liquidación.
 
@@ -98,7 +100,7 @@ Una cuenta puede volver a abrir tras confirmarse el cierre por devolución total
 ### Validaciones de Garantías y Estado
 
 - Cada garantía bloqueada debe estar asociada al préstamo y a la cuenta que corresponden. No puede utilizarse simultáneamente para cubrir otra obligación sin una regla expresa que lo permita.
-- El prestatario no puede añadir ni retirar garantía durante la vida del préstamo.
+- Solo el prestatario puede ajustar la garantía mientras el préstamo siga activo.
 - Los cambios posteriores de plan no modifican retroactivamente la tasa de interés ni la comisión de apertura fijadas al abrir un préstamo existente.
 - Los cambios de precio pueden afectar a la valoración de la garantía y al riesgo de la posición, pero no deben alterar por sí solos la cantidad de tokens bloqueados ni crear un desembolso o una devolución.
 - El estado del préstamo debe permitir aplicar el límite de un préstamo activo por cuenta y distinguir la apertura de su posterior devolución o liquidación.
@@ -232,7 +234,7 @@ G_{\text{liberada}}(o)\leq G_{\text{liberable}}(o)
 - $G_{\text{liberada}}(o)$: cantidad de garantía liberada por la operación $o$.
 - $G_{\text{liberable}}(o)$: cantidad que puede liberarse en ese estado según las reglas de cobertura y de la cadena responsable.
 
-La garantía se libera al cierre por devolución o se distribuye al cierre por liquidación.
+El titular puede liberar el exceso dentro del límite de apertura. La devolución total libera el bloqueo restante y la liquidación lo reduce o distribuye según EC-07.
 
 ### Invariante `INV-07` - Consistencia de Valoración
 
@@ -374,7 +376,7 @@ Los casos se evalúan con las direcciones y parámetros del mercado de referenci
 | `CL-01` | Una cuenta sin préstamo activo solicita una apertura válida. | Puede completarse si cumple todas las condiciones de garantía, límite, liquidez y plan. Se registra un único préstamo con sus condiciones y movimientos correspondientes. | `INV-01`, `INV-04`, `INV-05`, `INV-10`, `INV-11` |
 | `CL-02` | Una cuenta ya tiene un préstamo activo y solicita otro. | Se rechaza la apertura sin bloquear más garantía, crear deuda, desembolsar fondos ni cobrar una comisión definitiva. | `INV-05`, `INV-12` |
 | `CL-03` | Una cuenta conserva registros de préstamos anteriores que ya no están activos. | El historial cerrado permite otra apertura si la cuenta carece de préstamo activo y supera las demás validaciones. | `INV-05` |
-| `CL-04` | Se intenta abrir otro préstamo después de una devolución total o liquidación. | Puede abrir después de un cierre confirmado por devolución total o por liquidación. | `INV-05` |
+| `CL-04` | Se intenta abrir otro préstamo después de una devolución total o liquidación. | Puede abrir tras un cierre confirmado. Una liquidación parcial conserva el préstamo activo. | `INV-05` |
 | `CL-05` | Un usuario o el administrador intenta abrir un préstamo con fondos o garantía de otra cuenta. | Se rechaza sin efectos definitivos. Administrar el mercado no concede acceso a fondos ajenos. | Validaciones, `INV-09`, `INV-12` |
 | `CL-06` | Dos solicitudes simultáneas o anidadas intentan abrir préstamos para la misma cuenta. | Como máximo una puede quedar activa. Cada intento fallido revierte sus efectos; no se permite eludir la comprobación mediante una llamada anidada. | `INV-05`, `INV-12` |
 | `CL-07` | El activo de préstamo o el token de garantía no coincide con la dirección autorizada, aunque comparta nombre o símbolo. | Se rechaza sin garantía bloqueada, deuda ni desembolso definitivos. | Validaciones, `INV-02`, `INV-12` |
@@ -393,8 +395,8 @@ Los casos se evalúan con las direcciones y parámetros del mercado de referenci
 | `CL-15` | Hay garantías de varios prestatarios custodiadas en un mismo contrato. | Cada cantidad queda atribuida al préstamo y cuenta correspondientes; el respaldo debe cubrir la suma sin atribuir una misma unidad a obligaciones incompatibles. | `INV-02`, `INV-09` |
 | `CL-16` | La garantía registrada supera el respaldo realmente custodiado o comparte indebidamente activos con otra reserva. | Se identifica un estado inconsistente respecto de la garantía. No se presupone un mecanismo de reparación ni que cada operación detecte cualquier inconsistencia previa. | `INV-02` |
 | `CL-17` | El prestatario intenta retirar del saldo disponible una garantía que sigue comprometida. | La cantidad comprometida no está disponible para la retirada. La posible liberación requiere cumplir las reglas y autorización aplicables. | `INV-06` |
-| `CL-18` | Se solicita liberar parte de la garantía durante la vida del préstamo. | Se rechaza. La garantía permanece vinculada al préstamo activo. | `INV-06`, `INV-08`, `INV-12` |
-| `CL-19` | Se solicita añadir garantía a una posición que ya supera un límite tras una caída de precio. | La v0.4.0 excluye los aumentos de garantía sobre una posición abierta. El prestatario sí puede reducir deuda mediante EC-06. | `INV-02`, `INV-08`, `INV-09` |
+| `CL-18` | Se solicita liberar parte de la garantía durante la vida del préstamo. | Se permite al titular si cumple el máximo LTV de apertura tras liberar, con precio vigente y sin pausas. Una unidad de exceso revierte. | `INV-06`, `INV-08`, `INV-12` |
+| `CL-19` | Se solicita añadir garantía a una posición que ya supera un límite tras una caída de precio. | El titular puede reforzarla desde su disponible aun con precio vencido. Se recalcula el deterioro. El ajuste puede ser insuficiente para evitar liquidación. | `INV-02`, `INV-08`, `INV-09` |
 | `CL-20` | La deuda se salda y queda garantía bloqueada. | El cierre por devolución acredita toda la garantía al disponible del prestatario en la misma transacción. | `INV-06` |
 | `CL-21` | Una operación de un prestatario ocurre mientras otro tiene deuda y garantía. | La operación no modifica la deuda ni la garantía del otro prestatario por ese hecho, aunque ambos compartan mercado o token. | `INV-02`, `INV-09` |
 

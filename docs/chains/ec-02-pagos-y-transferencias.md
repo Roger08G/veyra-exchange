@@ -10,7 +10,7 @@ El objetivo de esta cadena es permitir que un usuario transfiera fondos desde su
 
 > Tokens permitidos: [tokens](../tokens.md)
 
-La v0.4.0 admite pagos individuales en MockUSD entre cuentas distintas.
+La v0.5.0 admite pagos individuales en MockUSD entre cuentas distintas.
 
 ## Actores
 
@@ -53,7 +53,7 @@ El registro identifica emisor, destinatario, token, bruto cargado, neto acredita
 
 ### Flujo de Pagos por Lotes
 
-La interfaz de la v0.4.0 admite una instrucción de pago por operación.
+La interfaz de la v0.5.0 admite una instrucción de pago por operación.
 
 Las propiedades de lote se conservan como referencia para una ampliación posterior.
 
@@ -273,7 +273,7 @@ K_{\text{total}}(l,t)
 - $A_{\text{recibida}}(p)$: importe acreditado al destinatario por el pago completado $p$.
 - $C_{\text{total}}(l,t)$: comisiones definitivas del lote por token en esa extensión.
 
-En v0.4.0 el conjunto de lotes completados es vacío. INV-08 queda reservada para una ampliación.
+En v0.5.0 el conjunto de lotes completados es vacío. INV-08 queda reservada para una ampliación.
 
 ## Casos Límite y Escenarios de Fallo
 
@@ -343,7 +343,7 @@ Los importes se expresan en unidades mínimas de MockUSD.
 
 ### Pagos por Lotes Condicionales
 
-CL-41 a CL-53 conservan el diseño de pruebas para una ampliación. En v0.4.0 cualquier solicitud por lote queda fuera de la interfaz y no produce movimientos.
+CL-41 a CL-53 conservan el diseño de pruebas para una ampliación. En v0.5.0 cualquier solicitud por lote queda fuera de la interfaz y no produce movimientos.
 
 | ID | Caso | Resultado esperado | Referencia |
 |---|---|---|---|
@@ -363,6 +363,6 @@ CL-41 a CL-53 conservan el diseño de pruebas para una ampliación. En v0.4.0 cu
 
 ### Criterio de Cobertura
 
-En v0.4.0 verificar INV-01 a INV-07 con cuentas distintas, saldos límite y secuencias de éxito y fallo. Verificar por separado que la interfaz no permite ejecutar lotes.
+En v0.5.0 verificar INV-01 a INV-07 con cuentas distintas, saldos límite y secuencias de éxito y fallo. Verificar por separado que la interfaz no permite ejecutar lotes.
 
 Esta matriz enumera clases de límites y fallos identificadas para `EC-02`; no demuestra que se hayan enumerado todas las secuencias posibles ni sustituye las pruebas o una verificación formal. Los estados inconsistentes son escenarios de detección de fallos, no estados que la cadena garantice reparar.

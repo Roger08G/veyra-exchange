@@ -1,15 +1,25 @@
 # Pruebas y criterios de aceptación
 
+## Gestión del riesgo y liquidaciones
+
+El [ensayo de riesgo](../script/verify/risk.py) se ejecuta con `python script/verify/risk.py` y guarda 40 comprobaciones en `cache/risk/report.json`, incluidas las de despliegue. Cubre riesgo próximo al umbral, escenarios de estrés, permisos de pausa, rescate, pago parcial con límites, nueva caída con pérdida y amortización con precio caducado. El [monitor](../script/ops/monitor.py) contrasta el cálculo independiente de la cartera con ejemplos del motor en el mismo bloque.
+
+| Alcance | Evidencia |
+| --- | --- |
+| EC-04 y EC-05 | [Cambios de garantía en ambas ventanas y lotes incompletos](../test/integration/RiskLifecycle.t.sol). |
+| EC-05 y EC-07 | [Pausas, fuente caída y límites](../test/security/RiskControls.t.sol) y [política de cierre con redondeos y cantidades extremas](../test/validation/LiquidationPolicy.t.sol). |
+| EC-06 y EC-07 | [Modelo independiente de saldos, intereses y operaciones sucesivas](../test/invariant/Accounting.t.sol). |
+
 ## Activos externos, oráculos y perfiles
 
-La ejecución de v0.4.0 con semilla `0x7665797261` incluye 167 pruebas de Forge en 32 suites. Se mantienen los escenarios de referencia descritos a continuación.
+La ejecución de v0.5.0 con semilla `0x7665797261` incluye 183 pruebas de Forge en 36 suites. Se mantienen los escenarios de referencia descritos a continuación.
 
 | Alcance | Evidencia |
 | --- | --- |
 | EC-01, EC-02, EC-03 y EC-08 | [Transferencias exactas y retorno opcional](../test/security/ExternalAsset.t.sol) y [pagos, suscripción, reserva y tesorería con 18 decimales](../test/integration/ExternalMarket.t.sol). |
 | EC-04, EC-05, EC-06 y EC-07 | [Cartera al máximo de exposición](../test/integration/ExternalMarket.t.sol) con 120 segundos verificados individualmente, límites por mercado, liquidación estricta, garantía de 8 decimales y aislamiento. |
 | Precio y configuración | [Validación de parámetros y escalas](../test/validation/MarketProfiles.t.sol), [indisponibilidad, caducidad, cambios de red y cola](../test/security/ExternalOracle.t.sol). |
-| Operación | `python script/verify/external_market.py` realiza 17 comprobaciones en Anvil. [Despliegue, monitor y sincronización](./mercados.md). El [control de ABI](../script/verify/market_abi.py) verifica 23 funciones mutables por custodia y ninguna en el adaptador. La modalidad externa sustituye la publicación manual por `refreshPrice`. |
+| Operación | `python script/verify/external_market.py` realiza 17 comprobaciones en Anvil. [Despliegue, monitor y sincronización](./mercados.md). El [control de ABI](../script/verify/market_abi.py) verifica 27 funciones mutables por custodia y ninguna en el adaptador o en el motor de riesgo. La modalidad externa sustituye la publicación manual por `refreshPrice`. |
 
 ## Referencia local
 
@@ -28,7 +38,7 @@ Las suites de Foundry ejercitan la custodia, los módulos y los dos tokens de pr
 5. Antes de las retiradas externas, la custodia conserva 10 780 MockUSD y 2 MockETH. En MockUSD, los disponibles son 4 832 para cada proveedor, 990 para el segundo prestatario y 99,80 para el destinatario del pago. En MockETH, el primer prestatario y el liquidador tienen 1 cada uno. El resto de disponibles, caja, deuda, bloqueos y suministro de participaciones están a cero. La tesorería retira los 26,20 MockUSD retenidos hasta ese momento.
 6. Todos esos titulares tienen plan básico. Cada proveedor retira 4 832 brutos y recibe 4 827,168 MockUSD en su cartera. El segundo prestatario recibe 989,01 y el destinatario del pago recibe 99,7002 al retirar sus respectivos brutos. El primer prestatario y el liquidador reciben 0,999 MockETH cada uno. Quedan retenidos 10,7538 MockUSD y 0,002 MockETH por las retiradas. La tesorería retira esas dos partidas íntegras. Comprobar que ambos balances ERC-20 de la custodia y todos los disponibles e ingresos retenidos quedan en cero.
 
-**Liquidación con sobrante en una instancia limpia.** Un proveedor aporta 2 000 MockUSD, un tercero deposita otros 1 600 y un prestatario básico deposita 1 MockETH. Publicar un precio de 3 000 y abrir por 1 600 MockUSD. El prestatario recibe 1 584 y se reparten 16 de comisión entre 12,8 de ingresos y 3,2 de reserva. Dentro del mismo bloque, después de abrir, publicar un precio de 2 000 y liquidar. La deuda de 1 600 supera el umbral de 1 500. El liquidador aporta 1 600 y recibe 0,84 MockETH, de los cuales 0,04 son prima. El prestatario recupera 0,16 MockETH. La caja queda en 2 000 y la pérdida es cero.
+**Liquidación con sobrante en una instancia limpia.** Un proveedor aporta 2 000 MockUSD, un tercero deposita otros 1 600 y un prestatario básico deposita 1 MockETH. Publicar un precio de 3 000 y abrir por 1 600 MockUSD. El prestatario recibe 1 584 y se reparten 16 de comisión entre 12,8 de ingresos y 3,2 de reserva. Dentro del mismo bloque, después de abrir, publicar un precio de 1 750 y liquidar. La deuda de 1 600 supera el umbral de 1 312,50 y un pago de la mitad sigue dejando la posición liquidable. El liquidador aporta 1 600 y recibe 0,96 MockETH, incluida la prima. El prestatario recupera 0,04 MockETH. La caja queda en 2 000 y la pérdida es cero.
 
 **Casos de integración que el recorrido principal no cubre por sí solo**
 
@@ -37,7 +47,7 @@ Las suites de Foundry ejercitan la custodia, los módulos y los dos tokens de pr
 | Pagar 100 MockUSD con plan de pago vigente. Repetir con saldo suficiente en el segundo exacto de su caducidad, sin renovación. | El destinatario recibe 99,95 y después 99,80. Se reconocen comisiones de 0,05 y 0,20 respectivamente. |
 | Contratar en el día 0, renovar en el día 29 y volver a renovar en el día 61. | Se cobran tres cuotas de 10 MockUSD. Los periodos son [0, 30), [30, 60) y [61, 91) días. Durante [60, 61) rige el básico. |
 | Abrir por 1 000 con plan de pago, 2 000 de caja inicial, cobertura y saldo para la cuota. Dejar caducar el plan y consultar la deuda a los 365 días sin devoluciones. | La comisión es 5, de los que 1 va a reserva. El neto es 995 y la deuda final 1 080 al 8 %. La cuota se contabiliza por separado. |
-| En el mismo instante, con 1 MockETH a 2 000 y caja suficiente, probar principal de 1 200 y de 1 200,000001 en aperturas independientes. Para la primera posición refrescar el precio a 1 600 y después a 1 599,999999. | Se admite la primera apertura y se rechaza la segunda. Con deuda 1 200, la primera publicación deja la posición justo en el umbral de liquidación y la segunda la hace liquidable. |
+| En el mismo instante, con 1 MockETH a 2 000 y caja suficiente, probar principal de 1 200 y de 1 200,000001 en aperturas independientes. Para la primera posición refrescar el precio a 1 600 y después a 1 599,999999. | Se admite la primera apertura y se rechaza la segunda. Con deuda 1 200, la primera publicación deja la posición justo en el umbral de liquidación y la segunda permite una parcial que deja 600 de deuda y conserva el ID. |
 | Probar un precio de 3 600 y 3 601 segundos de antigüedad. Intentar abrir o liquidar una posición que cumpla el resto de condiciones y devolver una deuda activa. | El precio supera la comprobación de vigencia a los 3 600. A los 3 601 se rechazan la apertura y la liquidación. La devolución sigue disponible. |
 | Enviar 1 MockUSD directamente a la custodia y después depositar 2 por el flujo de EC-01 en una instancia vacía. | La custodia tiene 3, el disponible es 2, el excedente directo es 1 y caja e ingresos son cero. El resultado esperado se calcula con el envío conocido. |
 | Abrir dos préstamos básicos por 10 unidades mínimas de MockUSD cada uno desde un fondo de 40 unidades, con garantía suficiente. Proyectar H sin pagos al cabo de un año y de dos. | Al año cada interés es 0,8 unidades teóricas y cero enteras, por lo que H es 40. A los dos años cada préstamo aporta una unidad entera de interés y H es 42. |
@@ -97,7 +107,7 @@ Para medir cobertura sin mezclar la instrumentación con los presupuestos de gas
 forge coverage --exclude-tests --no-match-path "test/performance/*" --no-match-coverage "^(script|test)/" --fuzz-seed 0x7665797261
 ```
 
-Con este perfil se ejercitaron 820 de 831 líneas y 121 de 136 ramas en `src/`. Los presupuestos de gas se verifican en la compilación optimizada ordinaria.
+Con este perfil se ejercitaron 893 de 902 líneas y 138 de 152 ramas en `src/`. Los presupuestos de gas se verifican en la compilación optimizada ordinaria.
 
 ## Presupuestos de rendimiento
 
@@ -105,33 +115,35 @@ La [suite de rendimiento](../test/performance/MarketGas.t.sol) mide el gas de un
 
 | Préstamos activos | Préstamos cerrados | Consultar patrimonio | Aportar | Reembolsar |
 | ---: | ---: | ---: | ---: | ---: |
-| 0 | 0 | 9.326 | 64.695 | 67.064 |
-| 1 | 0 | 29.778 | 92.160 | 94.529 |
-| 10 | 0 | 29.778 | 92.160 | 94.529 |
-| 10 | 100 | 29.778 | 92.160 | 94.529 |
-| 99 | 0 | 29.778 | 92.160 | 94.529 |
-| 100 | 0 | 29.778 | 92.160 | 94.529 |
-| 999 | 0 | 29.778 | 92.160 | 94.529 |
-| 1 000 | 0 | 29.778 | 92.160 | 94.529 |
+| 0 | 0 | 9.304 | 64.762 | 67.086 |
+| 1 | 0 | 29.756 | 92.227 | 94.551 |
+| 10 | 0 | 29.756 | 92.227 | 94.551 |
+| 10 | 100 | 29.756 | 92.227 | 94.551 |
+| 99 | 0 | 29.756 | 92.227 | 94.551 |
+| 100 | 0 | 29.756 | 92.227 | 94.551 |
+| 999 | 0 | 29.756 | 92.227 | 94.551 |
+| 1 000 | 0 | 29.756 | 92.227 | 94.551 |
 
-Con valoración completa se exige un máximo de 40.000 de gas para consultar el patrimonio y 110.000 para aportar o reembolsar. En [v0.2.0](https://github.com/Roger08G/veyra-exchange/blob/49fddd05a4a95285599ca6460aea2ef6eeba9b0a/docs/tests.md) las tres mediciones con 100 préstamos eran 1.833.737, 1.891.777 y 1.894.102. La preparación de la ventana se contabiliza aparte. El código desplegado ocupa 22.128 bytes para `Veyra`, 22.726 para `ConfiguredVeyra` y 1.863 para `ChainlinkOracle`. El límite es de 24.576 por contrato.
+Con valoración completa se exige un máximo de 40.000 de gas para consultar el patrimonio y 110.000 para aportar o reembolsar. En [v0.2.0](https://github.com/Roger08G/veyra-exchange/blob/49fddd05a4a95285599ca6460aea2ef6eeba9b0a/docs/tests.md) las tres mediciones con 100 préstamos eran 1.833.737, 1.891.777 y 1.894.102. La preparación de la ventana se contabiliza aparte. El código desplegado ocupa 23.795 bytes para `Veyra`, 24.400 para `ConfiguredVeyra`, 3.164 para `RiskEngine` y 1.863 para `ChainlinkOracle`. La custodia externa tiene un margen de 176 bytes. El límite es de 24.576 por contrato.
 
 | Operación | Gas medido | Presupuesto |
 | --- | ---: | ---: |
-| Depósito | 67.821 | 80.000 |
+| Depósito | 67.799 | 80.000 |
 | Retirada | 76.476 | 90.000 |
 | Pago | 74.448 | 90.000 |
-| Apertura con un préstamo activo | 441.718 | 590.000 |
-| Apertura con tasa máxima y 99 activos | 433.327 | 590.000 |
-| Apertura con tasa máxima y 999 activos | 433.327 | 590.000 |
+| Apertura con un préstamo activo | 441.835 | 590.000 |
+| Apertura con tasa máxima y 99 activos | 433.444 | 590.000 |
+| Apertura con tasa máxima y 999 activos | 433.444 | 590.000 |
 | Devolución parcial | 179.590 | 250.000 |
-| Devolución total | 218.123 | 270.000 |
-| Liquidación tras cambiar el precio | 192.818 | 280.000 |
+| Devolución total | 218.101 | 270.000 |
+| Liquidación tras cambiar el precio | 207.793 | 280.000 |
 | Consultar riesgo con 1 000 posiciones | 29.845 | 40.000 |
-| Preparar 64 posiciones del siguiente minuto | 2.171.649 | 4.000.000 |
-| Preparar 64 posiciones con deterioro | 2.339.165 | 4.000.000 |
+| Preparar 64 posiciones del siguiente minuto | 2.171.627 | 4.000.000 |
+| Preparar 64 posiciones con deterioro | 2.339.143 | 4.000.000 |
 
-En el [perfil externo de 18 decimales](../test/performance/ExternalGas.t.sol), la sincronización de 64 posiciones deterioradas utilizó 2.863.915 de gas con un límite de 4.000.000. Actualizar el precio de dos fuentes locales consumió 69.631 con un límite de 130.000. El coste real del adaptador también depende de los feeds elegidos.
+En el [perfil externo de 18 decimales](../test/performance/ExternalGas.t.sol), la sincronización de 64 posiciones deterioradas utilizó 2.863.915 de gas con un límite de 4.000.000. Actualizar el precio de dos fuentes locales consumió 69.653 con un límite de 130.000. El coste real del adaptador también depende de los feeds elegidos.
+
+En el [ensayo de riesgo externo](../test/performance/RiskGas.t.sol) con ambas ventanas preparadas, la vista previa consumió 81.262 de gas sobre un presupuesto de 180.000, la liquidación parcial acotada 532.310 sobre 900.000 y el refuerzo de garantía 337.752 sobre 600.000.
 
 Las escrituras de préstamo actualizan los agregados y las ventanas válidas. Este coste adicional se aprecia en aperturas pequeñas y devoluciones. Los presupuestos de la tabla corresponden a los preestados medidos. Preparar dos ventanas o completar automáticamente la novena posición puede exigir más gas que una apertura con una sola ventana lista.
 
@@ -139,10 +151,10 @@ Las escrituras de préstamo actualizan los agregados y las ventanas válidas. Es
 
 | Transacción observada en Anvil | Gas del recibo |
 | --- | ---: |
-| Aportar | 84.560 |
-| Reembolsar | 108.829 |
-| Ocupar la última plaza liberada | 409.148 |
+| Aportar | 84.627 |
+| Reembolsar | 108.851 |
+| Ocupar la última plaza liberada | 409.265 |
 | Solicitar reembolso | 162.977 |
-| Procesar el primer turno | 96.432 |
+| Procesar el primer turno | 96.454 |
 
-**Coste de mantenimiento.** En el primer minuto preparado tras el salto anual, 16 lotes sumaron 31.885.655 de gas. El más caro consumió 2.168.776. El siguiente minuto se preparó por adelantado con 31.773.023. El ensayo exige menos de 35 millones para cada barrido de referencia y hasta 4 millones por lote. El límite por bloque local es de 30 millones. El trabajo requiere varios bloques y crece con las posiciones activas. La reducción del coste de consulta no implica una reducción equivalente del coste total con poca actividad. [Reglas de valoración](./chains/ec-04-aportacion-y-retirada.md) · [Pruebas de capacidad](../test/regression/MarketCapacity.t.sol)
+**Coste de mantenimiento.** En el primer minuto preparado tras el salto anual, 16 lotes sumaron 31.885.303 de gas. El más caro consumió 2.168.754. El siguiente minuto se preparó por adelantado con 31.772.671. El ensayo exige menos de 35 millones para cada barrido de referencia y hasta 4 millones por lote. El límite por bloque local es de 30 millones. El trabajo requiere varios bloques y crece con las posiciones activas. La reducción del coste de consulta no implica una reducción equivalente del coste total con poca actividad. [Reglas de valoración](./chains/ec-04-aportacion-y-retirada.md) · [Pruebas de capacidad](../test/regression/MarketCapacity.t.sol)

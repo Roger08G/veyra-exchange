@@ -6,7 +6,7 @@ La cadena económica `EC-07` gestiona la liquidación de posiciones que incumple
 
 ## Objetivo
 
-EC-07 cierra una posición que ha superado el umbral, cobra MockUSD al liquidador, distribuye el MockETH bloqueado y reconoce la pérdida del fondo cuando la recuperación resulta insuficiente.
+EC-07 reduce o cierra una posición que ha superado el umbral, cobra MockUSD al liquidador, distribuye el MockETH bloqueado y reconoce la pérdida del fondo cuando la recuperación resulta insuficiente.
 
 Al ejecutar se comprueba el precio simulado. La reserva cubre primero la deuda incobrable. Los proveedores soportan el exceso a través del valor de las participaciones.
 
@@ -49,7 +49,11 @@ La posición activa es liquidable exactamente cuando `D × 10¹⁸ × 10 000 > C
 
 ### Ejecución de la Liquidación
 
-El liquidador solicita el cierre total. Se comprueban de nuevo la elegibilidad y su disponible de MockUSD. Sea `ceil` la división entera redondeada hacia arriba.
+El liquidador solicita la ejecución por ID. `liquidateBounded` añade máximo pago, mínima garantía a recibir y vencimiento inclusivo. Se comprueban al ejecutar el precio, la elegibilidad, la pausa de liquidaciones, el saldo del liquidador y sus límites. Sea `ceil` la división entera redondeada hacia arriba. La [vista previa de riesgo](../riesgo.md) y la ejecución comparten el cálculo.
+
+**Ejecución parcial obligatoria.** Si D alcanza dos tokens enteros y la garantía cubre la deuda con prima, se prueba `R = floor(D / 2)` y `G = ceil(R × 1 050 000 000 000 000 000 / p)`. Se ejecuta esta rama si G es menor que C y `(D − R) × 10¹⁸ × 10 000 ≤ (C − G) × p × 7 500`. La prima y los límites del perfil sustituyen a los de referencia cuando corresponda. El llamante no elige la fracción ni puede forzar un cierre mayor.
+
+**Cierre total.** Cuando la rama parcial no cumple sus condiciones se aplican los cálculos siguientes.
 
 La cantidad entera necesaria para comprar toda la garantía con prima del 5 % es `Q = ceil(C × p / 1 050 000 000 000 000 000)`. El denominador incorpora la escala de MockETH y la prima. El repago es `R = min(D, Q)`. Se mueve exactamente R del disponible del liquidador a la caja del fondo. Con C y p positivos, Q es al menos una unidad mínima.
 
@@ -59,11 +63,13 @@ El repago cubre primero el interés entero y después principal. La prima ya est
 
 ### Garantía y Deuda Restantes
 
-Una ejecución correcta termina con deuda y bloqueo cero para esa posición. Se registran por separado repago, baja, garantía adjudicada y garantía devuelta.
+Una ejecución parcial conserva D − R y C − G en el mismo ID, paga interés antes que principal y conserva el resto fraccionario. El disponible de garantía aumenta solo por G. Se emite `PartiallyLiquidated` sin baja ni consumo de reserva.
 
-Si R es inferior a D, se ha agotado toda la garantía. Los componentes impagados se dan de baja y su suma D − R reduce el patrimonio. En ambos tipos de cierre se descarta el resto fraccionario de EC-06, que nunca formó parte de D ni del patrimonio entero.
+El cierre total termina con deuda y bloqueo cero. `Liquidated` registra por separado repago, baja, garantía adjudicada y garantía devuelta.
 
-El disponible total de MockETH aumenta por C. Los abonos a liquidador y prestatario suman exactamente el bloqueo que desaparece.
+Si R es inferior a D en el cierre total, se ha agotado toda la garantía. Los componentes impagados se dan de baja y su suma D − R reduce el patrimonio. En ambos tipos de cierre se descarta el resto fraccionario de EC-06, que nunca formó parte de D ni del patrimonio entero.
+
+En el cierre total el disponible de MockETH aumenta por C. Los abonos a liquidador y prestatario suman exactamente el bloqueo que desaparece.
 
 ### Reconocimiento de Pérdidas
 
@@ -85,9 +91,9 @@ El cierre se puede ejecutar con una ventana incompleta siempre que el precio sea
 ### Validaciones de Ejecución y Contabilidad
 
 - La única garantía repartida es C. El único saldo utilizado para el repago es el del liquidador.
-- La suma de repago y baja debe ser exactamente D. La baja solo procede tras adjudicar toda C y cobrar R.
+- La suma de repago, baja y deuda restante debe ser exactamente D. La baja solo procede tras adjudicar toda C y cobrar R.
 - La valoración de la garantía y las recuperaciones efectivas deben distinguirse. Cualquier conversión entre activos requiere un mecanismo y una regla de contabilización definidos.
-- Las dos cuentas reciben en total C y la caja recibe R más la reserva aplicada. La tesorería no participa.
+- Las dos cuentas reciben en total la reducción del bloqueo y la caja recibe R más la reserva aplicada. La tesorería no participa.
 - Los cálculos, las conversiones y los estados resultantes deben poder representarse sin desbordamientos, subdesbordamientos ni truncamientos silenciosos.
 - Si falla una validación, un movimiento necesario o una actualización contable, la ejecución afectada debe revertirse por completo, sin transferencias, reducciones de deuda, cambios de garantía, ingresos o pérdidas definitivos parciales de ese intento. La posibilidad de una liquidación parcial se refiere a su alcance permitido, no a conservar efectos de una ejecución fallida.
 
@@ -104,7 +110,7 @@ El mercado usa liquidaciones totales en una transacción. Se rechaza solicitar u
 
 ## Invariantes y Propiedades
 
-Las propiedades se aplican al cierre total de la posición. INV-05 conserva la referencia a una posible extensión de liquidaciones parciales.
+Las propiedades contemplan ejecuciones parciales y cierres. INV-05 exige respetar el límite de pago y la salud residual.
 
 La deuda se compara antes y después de una ejecución al mismo instante de valoración, una vez determinado el interés que corresponda conforme a `EC-06`. Las cantidades de garantía se expresan en su propio token y las de deuda en el activo del préstamo; no se suman entre sí sin un mecanismo de conversión y contabilización definido. Una variación representa el valor posterior menos el anterior.
 
@@ -157,7 +163,7 @@ La comparación se hace mediante productos exactos en las escalas del mercado. C
 
 En `EC-07`, una reducción de la deuda durante una liquidación debe corresponder a importes efectivamente aplicados a su pago o a deuda dada de baja conforme a una regla válida de reconocimiento de incobrabilidad. Una valoración estimada de garantía no constituye por sí sola un repago efectivo.
 
-Para cada cierre, la reducción de deuda es el repago más la baja por incobrabilidad en esa misma transacción. El saldo exigible posterior es cero.
+En cada ejecución, la reducción de deuda es el repago más la baja por incobrabilidad. El saldo exigible posterior es cero solo si la posición se cierra.
 
 ```math
 \forall l\in L:\quad
@@ -178,7 +184,7 @@ En el cierre se registra por separado la disminución por repago R y la disminuc
 
 En `EC-07`, la garantía retirada de la posición durante una liquidación debe corresponder a cantidades efectivamente transferidas o reasignadas a destinos contables autorizados. La garantía valorada no debe contarse como garantía movida si no lo ha sido.
 
-El término «utilizada» designa exclusivamente la garantía adjudicada al liquidador, incluida su prima. El resto del bloqueo se libera al prestatario según INV-07.
+El término «utilizada» designa exclusivamente la garantía adjudicada al liquidador, incluida su prima. El resto permanece bloqueado en una parcial y se libera al titular al cerrar, según INV-07.
 
 ```math
 \begin{aligned}
@@ -198,7 +204,7 @@ La suma de los dos abonos debe igualar la reducción de garantía bloqueada. El 
 
 ### Invariante `INV-05` - Límites de Liquidación Parcial
 
-La v0.4.0 excluye los cierres parciales. La siguiente propiedad conserva la especificación para una ampliación que los admita.
+La parcial debe subsanar el incumplimiento tras el redondeo, dejar al menos un token de deuda y conservar el mismo préstamo.
 
 Para cada ejecución parcial completada, el repago y la garantía utilizada no superan sus límites ni las cantidades disponibles inmediatamente antes de la operación. Además, la reducción total de deuda por repago y baja no supera la deuda anterior.
 
@@ -211,14 +217,14 @@ A_{\text{repago}}(l)+A_{\text{baja}}(l)\leq D_{\text{antes}}(l)
 
 **Leyenda:**
 
-- $L_{\text{parcial}}$: conjunto vacío en v0.4.0.
+- $L_{\text{parcial}}$: ejecuciones parciales confirmadas.
 - $A_{\text{repago}}(l)$: importe efectivamente aplicado al pago de deuda en la ejecución.
 - $A_{\text{baja}}(l)$: importe de la baja registrada en una ejecución.
 - $D_{\text{antes}}(l)$: deuda de la posición antes de la ejecución, actualizada al momento aplicable.
 - $G_{\text{utilizada}}(l)$ y $G_{\text{antes}}(l)$: garantía utilizada y garantía atribuida disponible antes de la ejecución.
-- $M_D(l)$ y $M_G(l)$: límites de una eventual liquidación parcial, fuera del MVP.
+- $M_D(l)$ y $M_G(l)$: mitad entera de la deuda y adjudicación calculada sobre esa mitad, respectivamente.
 
-La interfaz de v0.4.0 solo acepta el cierre total. Por tanto, el conjunto de liquidaciones parciales completadas es vacío.
+En cada parcial el pago coincide con la mitad entera y la baja es cero. Una nueva ejecución requiere un nuevo incumplimiento.
 
 ### Invariante `INV-06` - Integridad del Incentivo de Liquidación
 
@@ -281,7 +287,7 @@ Para cada ejecución, las variaciones reales de deuda y garantía coinciden con 
 - $A_{\text{repago}}(l)$ y $A_{\text{baja}}(l)$: repago efectivamente aplicado y deuda dada de baja, según `INV-03`.
 - $G_{\text{utilizada}}(l)$ y $G_{\text{liberada}}(l)$: garantía utilizada o liberada, según `INV-07`.
 
-La garantía se reparte en el cierre. El mercado excluye aportaciones adicionales a un préstamo activo.
+El bloqueo residual sigue sujeto a las reglas de ajuste de EC-05. Las ejecuciones sucesivas se distinguen por transacción y evento.
 
 ### Invariante `INV-09` - Reconocimiento de Deuda Incobrable
 
@@ -340,7 +346,7 @@ N_{\text{aplicaciones}}(x,e)\leq1
 - $E$: tipos de efecto contable, como aplicación a deuda, asignación de garantía o reconocimiento de pérdida.
 - $N_{\text{aplicaciones}}(x,e)$: número de aplicaciones definitivas de la unidad $x$ al mismo efecto $e$.
 
-El identificador del préstamo y su cierre permiten verificar que solo se aplique una vez cada recuperación o baja.
+Los eventos y el ID permiten verificar cada pago, el único cierre y la ausencia de bajas duplicadas.
 
 ### Invariante `INV-12` - Aislamiento de Posiciones
 
@@ -416,7 +422,7 @@ La deuda y el repago se expresan en unidades de MockUSD, y la adjudicación y li
 | `CL-18` | La deuda contiene principal e interés entero pendiente. | R se imputa primero al interés y el resto al principal. Se dan de baja los componentes que queden al agotarse la garantía. | `INV-03`, `INV-08` |
 | `CL-19` | Se intenta reconocer una pérdida fuera del cierre con garantía agotada. | Se rechaza el reconocimiento aislado. La baja y la pérdida nacen del mismo cierre confirmado. | `INV-03`, `INV-09`, `INV-10` |
 | `CL-20` | Se da de baja una parte de la deuda conforme a una regla válida de incobrabilidad. | La reducción de deuda atribuible a la baja coincide con el importe autorizado y no se confunde con un repago recibido ni se cuenta dos veces. | `INV-03`, `INV-09`, `INV-11` |
-| `CL-21` | Basta con adjudicar solo parte de la garantía al liquidador. | El liquidador recibe G, el prestatario recupera C − G y la posición queda cerrada con bloqueo cero. | `INV-04`, `INV-07`, `INV-08` |
+| `CL-21` | Basta con adjudicar solo parte de la garantía al liquidador. | El liquidador recibe G. El resto C − G sigue bloqueado en la parcial y se devuelve al titular al cerrar. | `INV-04`, `INV-07`, `INV-08` |
 | `CL-22` | Se intenta utilizar una cantidad superior a la garantía atribuida y disponible para la posición. | Se rechaza la ejecución; no se completan cantidades con garantías, saldos o reservas de terceros. | `INV-04`, `INV-05`, `INV-12`, `INV-13` |
 | `CL-23` | La garantía registrada no está efectivamente respaldada o no corresponde a la posición. | Detectar la falta de respaldo. Una ejecución no puede adjudicar garantía ficticia ni ajena. | `INV-01`, `INV-04`, `INV-13` |
 | `CL-24` | Una unidad de garantía se reasigna contablemente y después se transfiere físicamente. | Se vinculan ambos pasos sin contar la misma unidad dos veces como garantía adicional utilizada o como dos recuperaciones independientes. | `INV-04`, `INV-11` |
@@ -425,17 +431,17 @@ La deuda y el repago se expresan en unidades de MockUSD, y la adjudicación y li
 
 ### Liquidación Parcial e Incentivos
 
-CL-27 a CL-33 delimitan la funcionalidad excluida de liquidación parcial. Los casos de incentivo se evalúan con la adjudicación de garantía del cierre total.
+CL-27 a CL-33 comprueban la decisión del motor y los límites del liquidador. La prima se incluye en la adjudicación de cada rama.
 
 | ID | Caso | Resultado esperado | Referencia |
 |---|---|---|---|
-| `CL-27` | Se solicita una liquidación parcial cuando la funcionalidad no está permitida. | Se rechaza toda solicitud parcial sin cobrar ni mover garantía. | `INV-05`, `INV-13` |
-| `CL-28` | El repago de una ejecución parcial coincide con su límite o queda una unidad por debajo. | El mercado excluye el cierre parcial incluso si el repago propuesto coincide con un límite. | `INV-05` |
-| `CL-29` | El repago de una ejecución parcial supera el límite o, sumado a una baja en la misma ejecución, supera la deuda pendiente. | Se rechaza la solicitud parcial. En el cierre admitido, R más la baja deben igualar D. | `INV-03`, `INV-05`, `INV-13` |
-| `CL-30` | La garantía utilizada en una ejecución parcial coincide con su límite o con la disponible. | Se rechaza como operación parcial. El cierre total calcula G automáticamente. | `INV-04`, `INV-05`, `INV-07` |
-| `CL-31` | Una ejecución parcial deja deuda y garantía en la posición. | Ese resultado no es un estado final admisible. La liquidación debe cerrar la posición o revertir. | `INV-08`, `INV-09` |
-| `CL-32` | Una segunda liquidación parcial se solicita tras una primera ejecución completada. | Una primera liquidación parcial no puede confirmarse. Un préstamo ya cerrado tampoco puede liquidarse de nuevo. | `INV-01`, `INV-05`, `INV-11` |
-| `CL-33` | Se permiten liquidaciones parciales y una ejecución individual falla tras movimientos provisionales. | La ejecución parcial está excluida. Ante cualquier fallo en el cierre completo deben revertirse todos los movimientos. | `INV-05`, `INV-13` |
+| `CL-27` | Se solicita una liquidación parcial cuando la funcionalidad no está permitida. | No hay selector para forzar la fracción. El motor calcula la rama y revierte si el pago excede el máximo aceptado. | `INV-05`, `INV-13` |
+| `CL-28` | El repago de una ejecución parcial coincide con su límite o queda una unidad por debajo. | El máximo igual a R permite la ejecución. Una unidad por debajo la rechaza. | `INV-05` |
+| `CL-29` | El repago de una ejecución parcial supera el límite o, sumado a una baja en la misma ejecución, supera la deuda pendiente. | No se acepta una fracción arbitraria. La parcial cobra la mitad redondeada hacia abajo y la baja es cero. | `INV-03`, `INV-05`, `INV-13` |
+| `CL-30` | La garantía utilizada en una ejecución parcial coincide con su límite o con la disponible. | La parcial exige G menor que C. El mínimo del liquidador puede ser G, pero G + 1 revierte. | `INV-04`, `INV-05`, `INV-07` |
+| `CL-31` | Una ejecución parcial deja deuda y garantía en la posición. | Quedan D − R y C − G. La posición sigue activa y debe cumplir el umbral con el precio de ejecución. | `INV-08`, `INV-09` |
+| `CL-32` | Una segunda liquidación parcial se solicita tras una primera ejecución completada. | Se reevalúa la salud. Al mismo instante y precio revierte. Otra caída o más intereses pueden habilitarla. | `INV-01`, `INV-05`, `INV-11` |
+| `CL-33` | Se permiten liquidaciones parciales y una ejecución individual falla tras movimientos provisionales. | Se revierten caja, garantía, saldos, deuda, agregados y eventos. | `INV-05`, `INV-13` |
 | `CL-34` | Se agota la garantía y el redondeo deja una prima efectiva cero. | Se contabiliza únicamente G y se comprueba la fórmula entera. No se paga una recompensa adicional. | `INV-06` |
 | `CL-35` | El cálculo de la prima redondea en torno a una unidad mínima. | La parte atribuida al incentivo debe coincidir exactamente con INV-06 y estar incluida en el abono G. | `INV-06` |
 | `CL-36` | El incentivo calculado o solicitado supera el máximo permitido. | Se rechaza cualquier adjudicación que exceda G. La prima está incluida en el cálculo y limitada por C. | `INV-06`, `INV-13` |

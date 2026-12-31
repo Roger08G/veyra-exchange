@@ -1,7 +1,7 @@
 
 # Cadenas económicas
 
-En v0.4.0 cada mercado en Anvil tiene ocho cadenas económicas y una custodia común. Las fichas y ejemplos numéricos describen el mercado de referencia MockUSD/MockETH. La misma dirección de custodia recibe las autorizaciones ERC-20, mantiene las reservas y ejecuta las salidas. En [mercados externos](./mercados.md), sustituye MockUSD por el activo de deuda y MockETH por la garantía, con las precisiones, límites, tasas, reserva y antigüedad del perfil. El precio se expresa por una unidad entera de garantía. La suscripción cuesta diez unidades enteras de deuda. Las fichas asignan responsabilidades funcionales. Una operación que afecta a varias cadenas actualiza todas sus partidas en una transacción.
+En v0.5.0 cada mercado en Anvil tiene ocho cadenas económicas y una custodia común. Las fichas y ejemplos numéricos describen el mercado de referencia MockUSD/MockETH. La misma dirección de custodia recibe las autorizaciones ERC-20, mantiene las reservas y ejecuta las salidas. En [mercados externos](./mercados.md), sustituye MockUSD por el activo de deuda y MockETH por la garantía, con las precisiones, límites, tasas, reserva y antigüedad del perfil. El precio se expresa por una unidad entera de garantía. La suscripción cuesta diez unidades enteras de deuda. Las fichas asignan responsabilidades funcionales. Una operación que afecta a varias cadenas actualiza todas sus partidas en una transacción.
 
 **Configuración de referencia en Anvil.** Las tarifas y los límites siguientes son elecciones de simulación. Se fijan al desplegar cada instancia. El oráculo publica el precio simulado. La instancia privada admite un préstamo activo por cuenta y hasta 1 000 entre todas las cuentas. El guardián o el administrador pueden pausar aperturas. Solo el administrador las reanuda. Un punto básico (pb) equivale a 1/10 000.
 
@@ -19,6 +19,7 @@ Cada comisión se redondea hacia abajo en unidades mínimas del activo. El plan 
 | --- | --- |
 | Máximo al abrir | Deuda inicial ≤ 60 % del valor de la garantía |
 | Liquidación | Deuda actual > 75 % del valor de la garantía |
+| Ejecución parcial | Mitad de D, redondeada hacia abajo, si D alcanza dos tokens y la posición resultante cumple el umbral tras la adjudicación. [Política exacta](./riesgo.md). |
 | Prima del liquidador | 5 % sobre el repago, limitada a la garantía de la posición |
 | Precio inicial y antigüedad máxima | 2 000 MockUSD por MockETH, válido hasta 3 600 segundos inclusive |
 | Unidad del precio | Unidades mínimas de MockUSD por 1 MockETH entero |
@@ -52,7 +53,9 @@ Los depósitos y las retiradas de usuario o tesorería son las operaciones del p
 | Aportación o reembolso | Entre el disponible de MockUSD del proveedor y la caja del fondo. | Las participaciones del proveedor y el suministro varían en la misma cantidad. |
 | Apertura | La caja cede el bruto, que se reparte entre disponible del prestatario, reserva e ingresos. Su MockETH pasa de disponible a bloqueado. | Deuda inicial igual al bruto e interés inicial cero. El patrimonio del fondo se conserva. |
 | Devolución | Del disponible de MockUSD del prestatario a caja por el importe aplicado. | Baja primero el interés y después el principal. El pago total acredita toda la garantía y cierra. |
-| Liquidación | Del disponible de MockUSD del liquidador a caja por el repago. El bloqueo de MockETH se reparte entre liquidador y prestatario. | Baja toda la deuda de esa posición. La reserva transfiere a caja hasta la pérdida bruta. A igual precio e instante H se conserva. |
+| Ajustar garantía | Entre disponible del titular y bloqueo del préstamo. | La reducción conserva el LTV de apertura sobre la deuda actual. Se recalcula deterioro sin mover caja. |
+| Liquidar parcialmente | El liquidador aporta el pago a caja y recibe la parte adjudicada del bloqueo. | La deuda y la garantía restantes siguen en el mismo ID. El fondo no realiza pérdida. |
+| Liquidar totalmente | El liquidador aporta el repago a caja y recibe su adjudicación. El titular recupera el sobrante. | Se da de baja la deuda pendiente tras el pago y se cubre primero con reserva. |
 | Solicitar o cancelar reembolso | Solo cambia la cola de participaciones. | Se procesa en orden, al valor de ejecución y a favor del titular. |
 | Dotar reserva | Del disponible propio a la reserva. | No se emiten participaciones ni se reconoce ingreso. |
 | Recapitalizar | Del disponible propio a caja. | Disminuye la pérdida realizada pendiente sin alterar el suministro. |

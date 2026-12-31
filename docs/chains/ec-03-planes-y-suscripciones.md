@@ -8,7 +8,7 @@ La cadena económica `EC-03` gestiona los planes de las cuentas de Veyra, la con
 
 El objetivo de esta cadena es determinar el plan vigente de cada cuenta y proporcionar sus condiciones a las operaciones que dependen de él. También gestiona la contratación y la renovación manual del plan de pago, así como el registro de las cuotas efectivamente cobradas como ingresos del protocolo.
 
-La v0.4.0 contempla un plan básico y un plan de pago de duración fija y renovación manual.
+La v0.5.0 contempla un plan básico y un plan de pago de duración fija y renovación manual.
 
 > Tokens permitidos: [tokens](../tokens.md)
 

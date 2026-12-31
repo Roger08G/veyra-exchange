@@ -73,7 +73,7 @@ El cierre mueve toda la garantía de la posición desde bloqueado hasta disponib
 
 Se actualizan el saldo individual y el total disponible de MockETH. La contrapartida es la disminución exacta del bloqueo, conforme a EC-01.
 
-Una liquidación utiliza el cierre de EC-07 y puede adjudicar parte o toda la garantía al liquidador.
+En la liquidación parcial de EC-07 se imputa el pago al interés antes que al principal, se conserva el resto fraccionario y se actualiza el momento de devengo como en una devolución parcial. Paga el liquidador. En el cierre total se descarta el resto.
 
 ## Validaciones y Restricciones
 
@@ -153,7 +153,7 @@ D(p,\tau)=P(p,\tau)+I_{\text{pendiente}}(p,\tau)+O(p,\tau)
 - $I_{\text{pendiente}}(p,\tau)$: interés devengado y no pagado.
 - $O(p,\tau)$: cero en el MVP. El préstamo exige exclusivamente principal e interés entero pendiente.
 
-En v0.4.0, $O=0$ durante toda la vida del préstamo. La comisión de apertura ya se cobró.
+En v0.5.0, $O=0$ durante toda la vida del préstamo. La comisión de apertura ya se cobró.
 
 ### Invariante `INV-03` - Monotonía de Intereses
 
