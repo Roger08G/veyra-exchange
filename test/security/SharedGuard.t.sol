@@ -57,6 +57,8 @@ contract SharedGuardTest is VeyraFixture {
         vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
         v.processRedemption();
         vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
+        v.syncPortfolio(false, 1);
+        vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
         v.openLoan(1, 1 ether);
         vm.expectRevert(ReentrancyGuard.ReentrantCall.selector);
         v.repay(1, 1);

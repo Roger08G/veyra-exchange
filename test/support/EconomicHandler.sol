@@ -195,6 +195,10 @@ contract EconomicHandler is Test {
         cash -= amount;
     }
 
+    function prepareWindow(bool next, uint256 sizeSeed) external {
+        market.syncPortfolio(next, 1 + sizeSeed % 5);
+    }
+
     function advanceTime(uint256 secondsSeed) external {
         vm.warp(block.timestamp + 1 + secondsSeed % 60 days);
     }
@@ -334,6 +338,7 @@ contract EconomicHandler is Test {
 
     function assertModel() external view {
         checkQueue();
+        checkPortfolio();
         uint256 locked;
         uint256 active;
         uint256 shareSum;
@@ -389,6 +394,22 @@ contract EconomicHandler is Test {
         assertEq(actual.annualRateBps, expected.annualBps, "annual bps");
         assertEq(actual.openingFeeBps, expected.openingBps, "opening bps");
         assertEq(actual.collateral, expected.collateral, "loan collateral");
+    }
+
+    function checkPortfolio() private view {
+        (uint256 principal, uint256 debt, uint256 loss) = portfolio();
+        (uint256 drawn, uint256 weight) = market.portfolioTotals();
+        uint256 expected;
+        for (uint256 i; i < ACTORS; ++i) {
+            expected += accounts[i].loan.principal * accounts[i].loan.annualBps;
+        }
+        assertEq(drawn, principal, "aggregate principal");
+        assertEq(weight, expected, "annual weight");
+        (uint256 p, uint256 d, uint256 l, uint256 cover,) = market.riskSnapshot();
+        assertEq(p, principal);
+        assertEq(d, debt);
+        assertEq(l, loss);
+        assertEq(cover, min(reserve, loss));
     }
 
     function modelEquity() private view returns (uint256) {

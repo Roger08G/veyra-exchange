@@ -42,7 +42,7 @@ contract DeploymentTest is VeyraFixture {
         assertEq(v.admin(), admin);
         assertEq(v.oracle(), oracle);
         assertEq(v.guardian(), guardian);
-        assertEq(v.maxActiveLoans(), 100);
+        assertEq(v.maxActiveLoans(), 1000);
         assertFalse(v.openingsPaused());
         assertEq(v.treasury(), treasury);
         assertTrue(v.enabled(address(usd)) && v.enabled(address(eth)));

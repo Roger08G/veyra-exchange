@@ -42,6 +42,7 @@ contract MarketGasTest is GasFixture {
         loanId = v.openLoan(1_000e6, 1 ether);
         vm.warp(block.timestamp + 365 days);
         publish(2000e6);
+        syncMarket(false);
     }
 
     function testGasDeposit() public {
@@ -69,21 +70,21 @@ contract MarketGasTest is GasFixture {
         coldMarket();
         vm.prank(newcomer);
         v.openLoan(500e6, 2 ether);
-        checkGas("openLoan", 390_000);
+        checkGas("openLoan", 590_000);
     }
 
     function testGasRepayPartial() public {
         coldMarket();
         vm.prank(borrower);
         v.repay(loanId, 500e6);
-        checkGas("repay", 85_000);
+        checkGas("repay", 250_000);
     }
 
     function testGasRepayAll() public {
         coldMarket();
         vm.prank(borrower);
         v.repayAll(loanId);
-        checkGas("repayAll", 155_000);
+        checkGas("repayAll", 270_000);
     }
 
     function testGasLiquidate() public {
@@ -91,7 +92,7 @@ contract MarketGasTest is GasFixture {
         coldMarket();
         vm.prank(liquidator);
         v.liquidate(loanId);
-        checkGas("liquidate", 170_000);
+        checkGas("liquidate", 280_000);
     }
 
     function testDeployedSize() public view {
@@ -107,9 +108,9 @@ abstract contract FundValuationGasTest is GasFixture {
     function setUp() public override {
         super.setUp();
         publish(2_000e6);
-        fund(lp, usd, 11_000e6);
+        fund(lp, usd, 21_000e6);
         vm.prank(lp);
-        v.supply(10_000e6);
+        v.supply(20_000e6);
         (uint256 active, uint256 closed) = marketSize();
         if (closed > 0) {
             fund(borrower, eth, 1 ether);
@@ -129,30 +130,29 @@ abstract contract FundValuationGasTest is GasFixture {
         }
         vm.warp(block.timestamp + 365 days);
         publish(2000e6);
+        syncMarket(false);
     }
 
     function testGasEquity() public {
         (uint256 active,) = marketSize();
         coldMarket();
         uint256 equity = v.equity();
-        checkGas("equity", 14_000 + active * 22_000);
-        assertEq(equity, 10_000e6 + active * 800_000);
+        checkGas("equity", 40_000);
+        assertEq(equity, 20_000e6 + active * 800_000);
     }
 
     function testGasSupply() public {
-        (uint256 active,) = marketSize();
         coldMarket();
         vm.prank(lp);
         v.supply(100e6);
-        checkGas("supply", 90_000 + active * 22_000);
+        checkGas("supply", 110_000);
     }
 
     function testGasRedeem() public {
-        (uint256 active,) = marketSize();
         coldMarket();
         vm.prank(lp);
         v.redeem(100e6);
-        checkGas("redeem", 90_000 + active * 22_000);
+        checkGas("redeem", 110_000);
     }
 }
 
@@ -179,12 +179,12 @@ contract MarketGas99 is FundValuationGasTest {
         return (99, 0);
     }
 
-    function testGasOpenLastSlot() public {
+    function testGasOpenHundredth() public {
         fund(borrower, eth, 1 ether);
         coldMarket();
         vm.prank(borrower);
         v.openLoanBounded(10e6, 1 ether, 800);
-        checkGas("lastSlot", 390_000 + 99 * 22_000);
+        checkGas("hundredth", 590_000);
     }
 }
 
@@ -197,5 +197,44 @@ contract MarketGas100 is FundValuationGasTest {
 contract MarketGas10WithHistory is FundValuationGasTest {
     function marketSize() internal pure override returns (uint256, uint256) {
         return (10, 100);
+    }
+}
+
+contract MarketGas999 is FundValuationGasTest {
+    function marketSize() internal pure override returns (uint256, uint256) {
+        return (999, 0);
+    }
+
+    function testGasOpenLastSlot() public {
+        fund(borrower, eth, 1 ether);
+        coldMarket();
+        vm.prank(borrower);
+        v.openLoanBounded(10e6, 1 ether, 800);
+        checkGas("lastSlot", 590_000);
+    }
+}
+
+contract MarketGas1000 is FundValuationGasTest {
+    function marketSize() internal pure override returns (uint256, uint256) {
+        return (1000, 0);
+    }
+
+    function testGasRefreshPage() public {
+        coldMarket();
+        v.syncPortfolio(true, 64);
+        checkGas("sync64", 4_000_000);
+    }
+
+    function testGasRefreshImpairedPage() public {
+        publish(500_000);
+        coldMarket();
+        v.syncPortfolio(false, 64);
+        checkGas("impaired64", 4_000_000);
+    }
+
+    function testGasSnapshotAtCapacity() public {
+        coldMarket();
+        v.riskSnapshot();
+        checkGas("snapshot", 40_000);
     }
 }

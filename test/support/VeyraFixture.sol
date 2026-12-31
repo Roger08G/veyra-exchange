@@ -37,6 +37,11 @@ abstract contract VeyraFixture is Test {
         vm.stopPrank();
     }
 
+    function syncMarket(bool next) internal {
+        (,,, bool complete) = v.portfolioStatus(next);
+        while (!complete) (, complete) = v.syncPortfolio(next, 64);
+    }
+
     function publish(uint256 value) internal {
         vm.prank(oracle);
         v.publishPrice(value);

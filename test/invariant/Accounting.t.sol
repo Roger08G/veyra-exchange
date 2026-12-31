@@ -28,7 +28,7 @@ contract AccountingInvariantTest is VeyraFixture {
         handler.open(2, 1 ether, 1_000e6);
         handler.open(3, 1 ether, 1_000e6);
 
-        bytes4[] memory selectors = new bytes4[](15);
+        bytes4[] memory selectors = new bytes4[](16);
         selectors[0] = handler.deposit.selector;
         selectors[1] = handler.withdraw.selector;
         selectors[2] = handler.donate.selector;
@@ -44,6 +44,7 @@ contract AccountingInvariantTest is VeyraFixture {
         selectors[12] = handler.withdrawRevenue.selector;
         selectors[13] = handler.supportPool.selector;
         selectors[14] = handler.manageQueue.selector;
+        selectors[15] = handler.prepareWindow.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
         targetContract(address(handler));
     }
