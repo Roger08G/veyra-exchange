@@ -60,7 +60,7 @@ class LiveMarket:
     def send(self, role, contract, name, *args):
         tx_hash = self.node.rpc("eth_sendTransaction", {
             "from": self.roles[role], "to": contract.address, "data": contract.data(name, args),
-            "gas": hex(750_000),
+            "gas": hex(900_000),
         })
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
@@ -100,6 +100,11 @@ class LiveMarket:
             check(f"{label} custody", custody, available + reserve + retained + protection)
             snapshot[label] = {"available": available, "reserve": reserve, "protection": protection, "retained": retained, "custody": custody}
         loan = p.read("loan", loan_id)
+        totals = p.read("portfolioTotals")
+        check("aggregate principal and weight", totals, (loan[2], loan[2] * loan[7]))
+        snapshot["portfolioTotals"] = totals
+        snapshot["currentWindow"] = p.read("portfolioStatus", False)
+        snapshot["followingWindow"] = p.read("portfolioStatus", True)
         equity = p.read("equity")
         check("fund equity", equity, p.read("cash") + loan[4])
         shares = p.read("totalShares")

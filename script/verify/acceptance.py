@@ -34,7 +34,9 @@ def verify_deployment(market):
     market.claim("paid terms", p.read("planTerms", True), (5, 5, 50, 800))
     market.claim("risk parameters", p.read("riskParameters"), (100_000 * USD, 1_000_000 * USD, 9000, 6000, 800, 1400, 2000))
     market.claim("initial price", p.read("price"), 2000 * USD)
-    market.claim("maximum active loans", p.read("maxActiveLoans"), 100)
+    market.claim("maximum active loans", p.read("maxActiveLoans"), 1000)
+    market.claim("portfolio parameters", p.read("portfolioParameters"), (60, 64, 8))
+    market.claim("empty portfolio", p.read("portfolioTotals"), (0, 0))
     market.claim("initial openings pause", p.read("openingsPaused"), 0)
     price_receipt = market.report["deploymentReceipts"][-1]
     price_block = market.node.rpc("eth_getBlockByHash", price_receipt["blockHash"], False)

@@ -56,8 +56,22 @@ def inspect(home, port):
     elif count >= cap * 9 // 10:
         alert("warning", "loan_capacity")
     locked = market.read("totalCollateral")
-    cash, equity = market.read("cash"), market.read("equity")
-    if cap != 100:
+    cash = market.read("cash")
+    window, batch, direct = market.read("portfolioParameters")
+    check("portfolio parameters", (window, batch, direct), (60, 64, 8))
+    current = market.read("portfolioStatus", False)
+    following = market.read("portfolioStatus", True)
+    ready = bool(current[3]) or count <= direct
+    for index, (start, done, needed, complete) in enumerate((current, following)):
+        if (start != now - now % window + index * window or done > needed
+                or needed != count or bool(complete) != (done == needed)):
+            alert("critical", "invalid_portfolio_progress")
+    if not ready:
+        alert("warning", "portfolio_sync_required")
+    elif count > direct and not following[3] and now % window >= window // 2:
+        alert("warning", "next_portfolio_pending")
+    equity = market.read("equity") if ready else None
+    if cap != 1000:
         alert("critical", "unexpected_loan_cap")
     outstanding, collateral, drawn, impairment = 0, 0, 0, 0
     reserve = market.read("reserve")
@@ -69,9 +83,14 @@ def inspect(home, port):
         alert("warning", "unreplenished_loss")
     seen = set()
     eligible = [] if fresh else None
-    for index in range(min(count, 100)):
-        loan_id = market.read("activeLoanIdAt", index)
-        _, status, principal, interest, debt, _, _, _, _, pledge = market.read("loan", loan_id)
+    weight = 0
+    positions = []
+    for offset in range(0, min(count, 1000), batch):
+        page = market.portfolio_page(offset, batch)
+        check("portfolio page length", len(page), min(batch, count-offset))
+        positions.extend(page)
+    for loan_id, status, principal, interest, debt, pledge, rate in positions:
+        weight += principal * rate
         if status != 1 or loan_id in seen or debt != principal + interest:
             alert("critical", f"position_inconsistent_{loan_id}")
         seen.add(loan_id)
@@ -88,11 +107,13 @@ def inspect(home, port):
     if impairment and fresh:
         alert("warning", "impaired_portfolio")
     expected = (drawn, outstanding, impairment, covered, cash + outstanding - impairment + covered)
-    if market.read("riskSnapshot") != expected or equity != expected[-1] or collateral != locked:
+    if market.read("portfolioTotals") != (drawn, weight) or collateral != locked:
+        alert("critical", "portfolio_totals_mismatch")
+    if ready and (market.read("riskSnapshot") != expected or equity != expected[-1]):
         alert("critical", "position_totals_mismatch")
     if market.read("openingsPaused"):
         alert("warning", "openings_paused")
-    if equity < cash:
+    if equity is not None and equity < cash:
         alert("critical", "equity_below_cash")
     elif equity and cash == 0:
         alert("warning", "pool_cash_exhausted")
@@ -121,7 +142,9 @@ def inspect(home, port):
         status = "critical"
     return {"status": status, "block": int(node.head["number"], 16), "blockHash": node.head["hash"],
             "timestamp": now, "priceAgeSeconds": age, "pendingPriceAgeSeconds": next_age, "activeLoans": count, "loanCap": cap,
-            "principal": drawn, "impairment": impairment, "covered": covered,
+            "principal": drawn, "annualWeight": weight, "impairment": impairment, "covered": covered,
+            "portfolio": {"ready": ready, "current": current, "next": following,
+                          "reconstructedEquity": expected[-1], "pages": (count + batch - 1) // batch},
             "uncoveredLoss": losses, "queuedShares": queued,
             "liquidatableIds": eligible, "outstandingDebt": outstanding, "cash": cash, "equity": equity, "reserves": reserves, "alerts": alerts}
 

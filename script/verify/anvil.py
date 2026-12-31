@@ -92,7 +92,7 @@ def fresh_node(extra_accounts=0):
 
 
 class Contract:
-    """These acceptance calls only use static ABI words (addresses, booleans and integers)."""
+    """Inputs are static ABI words. portfolio_page decodes the single dynamic result."""
     def __init__(self, name, address, node):
         self.address = address
         self.node = node
@@ -107,10 +107,17 @@ class Contract:
         words = [int(value, 16) if isinstance(value, str) else value for value in args]
         return "0x" + candidates[0] + "".join(f"{number:064x}" for number in words)
 
+    def portfolio_page(self, offset, limit):
+        """Decode one dynamic array of seven-word PositionSummary tuples."""
+        words = self.read("portfolioPage", offset, limit)
+        if len(words) < 2 or words[0] != 32 or words[1] > limit or len(words) != 2 + words[1] * 7:
+            raise ValueError("Invalid portfolio page")
+        return [words[i:i+7] for i in range(2, len(words), 7)]
+
     def read(self, name, *args):
         data = self.node.rpc("eth_call", {"to": self.address, "data": self.data(name, args)}, "latest")[2:]
         if len(data) == 0 or len(data) % 64 != 0:
-            raise ValueError(f"Invalid static return data for {name}: {data}")
+            raise ValueError(f"Invalid return data for {name}: {data}")
         words = tuple(int(data[i:i + 64], 16) for i in range(0, len(data), 64))
         return words[0] if len(words) == 1 else words
 
@@ -161,10 +168,7 @@ class Market:
         """Submit in FIFO order and require every receipt to have that exact block and index."""
         hashes = []
         for tx in transactions:
-            # Admission and share pricing value up to 100 positions in a single pass.
-            prices_portfolio = tx.method in ("supply", "redeem", "openLoan", "openLoanBounded",
-                                             "requestRedemption", "processRedemption")
-            gas_limit = 2_500_000 if prices_portfolio else 700_000
+            gas_limit = 4_000_000 if tx.method == "syncPortfolio" else 900_000
             hashes.append(self.node.rpc("eth_sendTransaction", {
                 "from": self.roles[tx.actor], "to": tx.contract.address,
                 "data": tx.contract.data(tx.method, tx.args), "gas": hex(gas_limit),

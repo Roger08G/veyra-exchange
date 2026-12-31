@@ -9,7 +9,7 @@ EXPECTED = {
     "setEnabled(address,bool)", "publishPrice(uint256)", "pauseOpenings()", "resumeOpenings()",
     "withdrawRevenue(address,uint256)", "fundReserve(uint256)", "recapitalize(uint256)",
     "requestRedemption(uint256)", "cancelRedemption()", "processRedemption()",
-    "openLoanBounded(uint256,uint256,uint256)",
+    "openLoanBounded(uint256,uint256,uint256)", "syncPortfolio(bool,uint256)",
 }
 
 
