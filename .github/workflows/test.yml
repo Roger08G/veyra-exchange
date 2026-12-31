@@ -38,7 +38,11 @@ jobs:
         run: |
           python3 script/verify/market_abi.py
           python3 script/verify/traceability.py
-      - run: forge test -vvv --fuzz-seed "$FOUNDRY_FUZZ_SEED"
+      - name: Ejecutar Forge y verificar el coste por tamaño del mercado
+        shell: bash
+        run: |
+          forge test -vvv --color never --fuzz-seed "$FOUNDRY_FUZZ_SEED" | tee cache/tests.log
+          python3 script/verify/scaling.py cache/tests.log
       - name: Guardar mediciones de gas
         run: forge test --match-path 'test/performance/*.t.sol' --gas-report --fuzz-seed "$FOUNDRY_FUZZ_SEED" | tee cache/gas.txt
         shell: bash
@@ -48,6 +52,7 @@ jobs:
           path: |
             cache/suites.json
             cache/gas.txt
+            cache/scaling.json
           if-no-files-found: error
 
   acceptance:
@@ -69,7 +74,8 @@ jobs:
           cache: false
       - run: python3 script/verify/acceptance.py
       - run: python3 script/verify/solvency.py
-      - run: python3 script/verify/capacity.py
+      - name: Verificar 1.000 posiciones, sincronización y conciliación paginada
+        run: python3 script/verify/capacity.py
       - run: python3 script/ops/recovery_drill.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
