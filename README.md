@@ -10,7 +10,7 @@
 
 Veyra es una plataforma financiera basada en contratos inteligentes EVM que integra cuentas, pagos y préstamos con garantía. Gestiona los fondos, las deudas, las comisiones y las pérdidas mediante reglas económicas explícitas.
 
-## Alcance del protocolo — `v0.2.0`
+## Alcance del protocolo — `v0.3.0`
 
 - **Entorno:** despliegue local en Anvil, con precios simulados y configurables para valorar las garantías.
 - **Activos:** MockUSD (6 decimales) para pagos, cuotas, liquidez y deuda. MockETH (18 decimales) sirve de garantía. Las cuentas admiten depósitos y retiradas de ambos.
@@ -26,7 +26,7 @@ Veyra es una plataforma financiera basada en contratos inteligentes EVM que inte
 
 ## Instancia privada de simulación
 
-El mercado persistente de Anvil admite hasta 100 préstamos activos. El oráculo publica el precio, el guardián o el administrador pueden detener nuevas aperturas y la tesorería retira sus ingresos. El monitor compara reservas, deudas y garantías en el mismo bloque. El ensayo operativo restaura una copia con una posición abierta y comprueba que puede saldarse.
+El mercado persistente de Anvil admite hasta **1 000 préstamos activos**. La contabilidad agrega el principal y su peso anual al modificar cada préstamo. Con la valoración preparada, consultar el patrimonio, aportar y reembolsar tienen coste constante. El oráculo publica el precio, el guardián o el administrador pueden detener nuevas aperturas y la tesorería retira sus ingresos. El monitor compara reservas, deudas y garantías en el mismo bloque. El ensayo operativo restaura una copia con una posición abierta y comprueba que puede saldarse.
 
 ## Economía
 
@@ -36,16 +36,16 @@ La aceptación local recorre un pago, una suscripción, dos aportaciones, un pr�
 
 ## Arquitectura
 
-La [arquitectura de integración del MVP](./docs/arquitectura.md) define la custodia común, las interfaces, el estado que gestiona cada módulo y el orden de implementación.
+La [arquitectura de integración de Veyra](./docs/arquitectura.md) define la custodia común, las interfaces, el estado que gestiona cada módulo y el orden de implementación.
 
 ## Despliegue
 
-Necesitas Forge, Cast y Anvil 1.8.3 en el PATH y Python 3.10 o superior. Descarga `veyra-v0.2.0.zip` de la release. Incluye `lib/forge-std` en la revisión que fija el proyecto. También puedes obtener la misma revisión con Git. [Release v0.2.0](https://github.com/Roger08G/veyra-exchange/releases/tag/v0.2.0)
+Necesitas Forge, Cast y Anvil 1.8.3 en el PATH y Python 3.10 o superior. Descarga `veyra-v0.3.0.zip` de la release. Incluye `lib/forge-std` en la revisión que fija el proyecto. También puedes obtener la misma revisión con Git. [Release v0.3.0](https://github.com/Roger08G/veyra-exchange/releases/tag/v0.3.0)
 
 ```sh
 git clone https://github.com/Roger08G/veyra-exchange.git veyra
 cd veyra
-git switch --detach refs/tags/v0.2.0
+git switch --detach refs/tags/v0.3.0
 git submodule update --init --recursive
 ```
 
@@ -56,14 +56,22 @@ python script/verify/acceptance.py
 python script/verify/solvency.py
 ```
 
-La aceptación despliega el mercado y los dos tokens en cuatro instancias efímeras y guarda los informes en `cache/acceptance/`. El ensayo adicional genera `cache/solvency/report.json`. Para usar v0.2.0 crea una instancia nueva. Los checkpoints de v0.1.0 conservan los contratos anteriores y no se migran.
+La aceptación despliega el mercado y los dos tokens en cuatro instancias efímeras y guarda los informes en `cache/acceptance/`. El ensayo adicional genera `cache/solvency/report.json`. Para usar v0.3.0 crea una instancia nueva. Los checkpoints de v0.1.0 y v0.2.0 conservan los contratos anteriores y no se migran.
 
 ```sh
-python script/ops/instance.py init --home ../veyra-020
-python script/ops/instance.py start --home ../veyra-020 --port 8545
+python script/ops/instance.py init --home ../veyra-030
+python script/ops/instance.py start --home ../veyra-030 --port 8545
 ```
 
-El RPC escucha en `127.0.0.1`. Desde otra terminal, consulta el estado con `python script/ops/monitor.py --home ../veyra-020`. El manifiesto `instance.json` registra las direcciones y cuentas de prueba.
+El RPC escucha en `127.0.0.1`. Desde otra terminal, consulta el estado con `python script/ops/monitor.py --home ../veyra-030`. El manifiesto `instance.json` registra las direcciones y cuentas de prueba.
+
+**Con más de ocho préstamos**, mantén este proceso en una terminal adicional. Prepara la valoración del minuto actual y del siguiente en lotes de hasta 64 posiciones. Usa la cuenta local de prueba `payer`. Cualquier cuenta puede ejecutar la sincronización.
+
+```sh
+python script/ops/sync_portfolio.py --home ../veyra-030 --port 8545 --watch 10
+```
+
+Al cambiar el precio hay que recalcular la valoración. Mientras esté incompleta, las aperturas y operaciones del fondo que dependen de ella esperan. Las devoluciones, la cancelación de turnos y las liquidaciones con precio vigente siguen disponibles. Para reproducir la prueba aislada de 1 000 préstamos, ejecuta `python script/verify/capacity.py`.
 
 > [Despliegue y aceptación](./docs/deploy.md) · [Instancia persistente y recuperación](./docs/operacion.md) · [Monitor e incidentes](./docs/incidentes.md)
 
