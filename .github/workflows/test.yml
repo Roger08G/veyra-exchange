@@ -74,6 +74,7 @@ jobs:
           cache: false
       - run: python3 script/verify/acceptance.py
       - run: python3 script/verify/solvency.py
+      - run: python3 script/verify/external_market.py
       - name: Verificar 1.000 posiciones, sincronización y conciliación paginada
         run: python3 script/verify/capacity.py
       - run: python3 script/ops/recovery_drill.py
@@ -84,6 +85,7 @@ jobs:
           path: |
             cache/acceptance/*.json
             cache/solvency/report.json
+            cache/external/report.json
             cache/capacity/report.json
             cache/operations/recovery-drill.json
           if-no-files-found: warn
